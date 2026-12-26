@@ -6,7 +6,7 @@ import secrets
 import sqlite3
 from dataclasses import dataclass
 from typing import Annotated
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -146,34 +146,99 @@ def localized_field(form: FormData, name: str) -> dict:
     return {lang: value for lang, value in values.items() if value}
 
 
+ADMIN_PAGE_SIZE = 100
+LEGAL_FILTER = {"missing": "Не указано", "set": "Указано"}
+BULK_ACTIONS = {"legal": "Указать правовое основание", "verified": "Отметить проверенными", "published": "Опубликовать",
+                "draft": "Снять с публикации, вернуть в черновики", "delete": "Удалить"}
+
+
+def people_filters(values) -> dict:
+    """Filters of the people list from a query string or a form, only known values."""
+    def one_of(name, allowed):
+        return values.get(name) if values.get(name) in allowed else ""
+
+    return {"q": str(values.get("q") or "").strip()[:100], "verification": one_of("verification", people.VERIFICATION),
+            "category": to_int(values.get("category")), "region": to_int(values.get("region")),
+            "legal": one_of("legal", LEGAL_FILTER)}
+
+
 @router.get("/people")
-def people_list(admin: AdminDep, q: str = "", verification: str = "", category: str = "", p: str = "1"):
-    verification = verification if verification in people.VERIFICATION else ""
-    number = max(1, to_int(p) or 1)
-    rows, total = people.query(admin.db, q=q.strip()[:100], verification=verification, category=to_int(category),
-                               page=number)
-    return admin.render("people.html", people=rows, total=total, page_number=number, q=q, verification=verification,
-                        category=to_int(category), pages=max(1, -(-total // people.PAGE_SIZE)),
-                        base_query=urlencode({"q": q, "verification": verification, "category": category}),
-                        categories=admin.db.execute("SELECT * FROM categories ORDER BY sort, id").fetchall())
+def people_list(admin: AdminDep, p: str = "1"):
+    filters, number = people_filters(admin.request.query_params), max(1, to_int(p) or 1)
+    rows, total = people.query(admin.db, page=number, size=ADMIN_PAGE_SIZE, **filters)
+    return admin.render("people.html", people=rows, total=total, page_number=number, filters=filters,
+                        pages=max(1, -(-total // ADMIN_PAGE_SIZE)), actions=BULK_ACTIONS, legal_filter=LEGAL_FILTER,
+                        base_query=urlencode({k: v for k, v in filters.items() if v}),
+                        categories=admin.db.execute("SELECT * FROM categories ORDER BY sort, id").fetchall(),
+                        regions=admin.db.execute("SELECT * FROM regions ORDER BY sort, id").fetchall())
+
+
+def bulk_action(form: FormData) -> str:
+    action = text_field(form, "action")
+    if action not in BULK_ACTIONS:
+        raise HTTPException(400, "Выберите действие")
+    return action
+
+
+@router.post("/people/bulk/review")
+def people_bulk_review(admin: AdminDep, form: AdminForm):
+    """Shows what is about to happen; the reviewed ids, not the filter, go on to people_bulk()."""
+    action, filters = bulk_action(form), people_filters(form)
+    if form.get("scope") == "all":
+        condition, args = people.conditions(**filters)
+    else:
+        ids = [i for i in map(to_int, form.getlist("id")) if i]
+        condition, args = f"p.id IN ({', '.join('?' * len(ids))})", ids
+    rows = admin.db.execute(f"SELECT id, name, birth, death, verification, legal_basis FROM people p WHERE {condition}"
+                            " ORDER BY sort_name, id", args).fetchall()
+    if not rows:
+        raise HTTPException(400, "Не выбрано ни одной записи")
+    return render_review(admin, action, rows, urlencode({k: v for k, v in filters.items() if v}))
+
+
+def render_review(admin: Admin, action: str, rows: list, back: str, errors=None, basis="", note=""):
+    return admin.render("bulk_review.html", 422 if errors else 200, action=action, label=BULK_ACTIONS[action], rows=rows,
+                        back=back, errors=errors or [], basis=basis, note=note,
+                        bases=[(k, v) for k, v in LEGAL_BASIS_LABELS.items() if k])
 
 
 @router.post("/people/bulk")
 def people_bulk(admin: AdminDep, form: AdminForm):
-    state = text_field(form, "state")
-    if state not in people.VERIFICATION:
-        raise HTTPException(400, "Неизвестное действие")
-    if state == "published" and not form.get("confirmed"):
+    action = bulk_action(form)
+    if action == "published" and not form.get("confirmed"):
         raise HTTPException(400, NOT_CONFIRMED)
-    failed = []
+    # The review page sends one comma-separated field: a form has a limit on the number of fields.
+    ids = {i for value in form.getlist("id") for i in map(to_int, str(value).split(",")) if i}
+    rows = [r for r in admin.db.execute("SELECT id, name, birth, death, verification, legal_basis FROM people"
+                                        " ORDER BY sort_name, id") if r["id"] in ids]
+    back = urlencode({k: v for k, v in people_filters(dict(parse_qsl(text_field(form, "back")))).items() if v})
+    basis, note = text_field(form, "legal_basis"), text_field(form, "legal_note")
+    if action == "legal" and (basis not in people.LEGAL_BASES or not basis or not note):
+        return render_review(admin, action, rows, back, ["Выберите основание и напишите пояснение."], basis, note)
+    if action == "delete" and text_field(form, "count") != str(len(rows)):
+        return render_review(admin, action, rows, back, [f"Чтобы удалить записи, введите их число: {len(rows)}."])
+    failed, files = [], []
     with admin.db as db:
-        for person_id in filter(None, map(to_int, form.getlist("id"))):
-            row = db.execute("SELECT name FROM people WHERE id = ?", (person_id,)).fetchone()
-            if row and (problems := people.set_verification(db, person_id, state)):
-                failed.append((person_id, people.display_name(row["name"]), problems))
+        for row in rows:
+            problems = []
+            if action == "delete":
+                files += people.delete(db, row["id"], bool(form.get("suggestions")))
+            elif action == "legal":
+                if not people.set_legal(db, row["id"], basis, note, bool(form.get("replace"))):
+                    problems = [f"Основание уже указано: {LEGAL_BASIS_LABELS[row['legal_basis']].lower()}."]
+            else:
+                problems = people.set_verification(db, row["id"], action)
+            if problems:
+                failed.append((row["id"], people.display_name(row["name"]), problems))
+    remove_files(admin, files)
     if failed:
-        return admin.render("bulk_failed.html", 422, failed=failed)
-    return go("/people?done=bulk")
+        return admin.render("bulk_failed.html", 422, failed=failed, changed=len(rows) - len(failed), back=back)
+    return go(f"/people?{back}&done=bulk" if back else "/people?done=bulk")
+
+
+def remove_files(admin: Admin, names: list[str]) -> None:
+    for name in names:
+        (admin.request.app.state.settings.documents_dir / name).unlink(missing_ok=True)
 
 
 def person_form(admin: Admin, person, *, errors=None, status_code=200, medals=None, memorials=None, note=""):
@@ -290,13 +355,9 @@ def person_state(admin: AdminDep, form: AdminForm, person_id: Id):
 
 @router.post("/people/{person_id}/delete")
 def person_delete(admin: AdminDep, form: AdminForm, person_id: Id):
-    files = [r[0] for r in admin.db.execute("SELECT filename FROM documents WHERE person_id = ?", (person_id,))]
     with admin.db as db:
-        if form.get("suggestions"):
-            db.execute("DELETE FROM suggestions WHERE person_id = ?", (person_id,))
-        db.execute("DELETE FROM people WHERE id = ?", (person_id,))
-    for name in files:
-        (admin.request.app.state.settings.documents_dir / name).unlink(missing_ok=True)
+        files = people.delete(db, person_id, bool(form.get("suggestions")))
+    remove_files(admin, files)
     return go("/people?done=deleted")
 
 

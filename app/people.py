@@ -14,7 +14,7 @@ FIELDS = LOCALIZED + PLAIN
 STATUSES = ("fallen", "veteran")
 VERIFICATION = ("draft", "verified", "published")
 LEGAL_BASES = ("", "heirs_consent", "own_consent", "official_publication")
-PAGE_SIZE = 24
+PAGE_SIZE = 48
 
 
 def parse_date(value: str) -> str | None:
@@ -143,40 +143,65 @@ def set_verification(db, person_id: int, state: str) -> list[str]:
     return []
 
 
+def set_legal(db, person_id: int, basis: str, note: str, replace: bool) -> bool:
+    """Set the legal basis; False if there already is one and it must stay."""
+    old = db.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+    if old["legal_basis"] and not replace:
+        return False
+    changes = {f: [old[f], new] for f, new in (("legal_basis", basis), ("legal_note", note)) if old[f] != new}
+    if changes:
+        db.execute("UPDATE people SET legal_basis = ?, legal_note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                   (basis, note, person_id))
+        record(db, person_id, "updated", changes, public=old["verification"] == "published")
+    return True
+
+
+def delete(db, person_id: int, suggestions: bool) -> list[str]:
+    """Delete a record; returns names of its files, to be removed after the commit."""
+    files = [r[0] for r in db.execute("SELECT filename FROM documents WHERE person_id = ?", (person_id,))]
+    if suggestions:
+        db.execute("DELETE FROM suggestions WHERE person_id = ?", (person_id,))
+    db.execute("DELETE FROM people WHERE id = ?", (person_id,))
+    return files
+
+
 def find_duplicate(db, name: dict, birth: str | None, death: str | None) -> int | None:
     row = db.execute("SELECT id FROM people WHERE search = ? AND birth IS ? AND death IS ?",
                      (search_key(name), birth, death)).fetchone()
     return row[0] if row else None
 
 
-def query(db, *, q: str = "", category: int | None = None, region: int | None = None, status: str = "",
-          year: str = "", verification: str = "published", page: int = 1) -> tuple[list[sqlite3.Row], int]:
-    """One page of people and the total number of matches."""
+def conditions(*, q: str = "", category: int | None = None, region: int | None = None, status: str = "",
+               year: str = "", verification: str = "published", legal: str = "") -> tuple[str, list]:
+    """WHERE clause over `people p` and its arguments. `legal`: missing or set."""
     where, args = ["1"], []
-    if verification:
-        where.append("p.verification = ?")
-        args.append(verification)
-    for column, value in (("category_id", category), ("region_id", region), ("status", status)):
+    for column, value in (("verification", verification), ("category_id", category), ("region_id", region),
+                          ("status", status)):
         if value:
             where.append(f"p.{column} = ?")
             args.append(value)
+    if legal:
+        where.append("p.legal_basis = ''" if legal == "missing" else "p.legal_basis <> ''")
     if year:
         where.append("substr(p.death, 1, 4) = ?")
         args.append(year)
     if q:
-        words = fold(q).split()
-        if not words:
-            return [], 0
         # fold() leaves only letters and digits, so there are no LIKE wildcards to escape.
-        where += ["p.search LIKE ?"] * len(words)
+        words = fold(q).split()
+        where += ["p.search LIKE ?"] * len(words) or ["0"]
         args += [f"% {w}%" for w in words]
-    condition = " AND ".join(where)
+    return " AND ".join(where), args
+
+
+def query(db, page: int = 1, size: int = PAGE_SIZE, **filters) -> tuple[list[sqlite3.Row], int]:
+    """One page of people and the total number of matches; `filters` as in conditions()."""
+    condition, args = conditions(**filters)
     total = db.execute(f"SELECT count(*) FROM people p WHERE {condition}", args).fetchone()[0]
     rows = db.execute(
         "SELECT p.*, c.name AS category_name, r.name AS region_name FROM people p"
         " JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
         f" WHERE {condition} ORDER BY p.sort_name, p.id LIMIT ? OFFSET ?",
-        (*args, PAGE_SIZE, (page - 1) * PAGE_SIZE)).fetchall()
+        (*args, size, (page - 1) * size)).fetchall()
     return rows, total
 
 

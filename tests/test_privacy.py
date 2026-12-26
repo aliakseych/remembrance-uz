@@ -29,7 +29,7 @@ def test_failed_seed_is_retried(settings, tmp_path, monkeypatch):
 def test_publishing_needs_confirmation(admin, client):
     person = admin.person()
     assert admin.post(f"/people/{person}/state", {"state": "published"}).status_code == 422
-    assert admin.post("/people/bulk", {"state": "published", "id": person}).status_code == 400
+    assert admin.post("/people/bulk", {"action": "published", "id": person}).status_code == 400
     assert client.get(f"/ru/person/{person}").status_code == 404
 
 

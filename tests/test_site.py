@@ -314,3 +314,46 @@ def test_a_laid_flower_stays_in_its_place():
     assert laid_stems(0) == []
     assert set(laid_stems(12)) < set(laid_stems(30))
     assert len(laid_stems(10**6)) == MOST_FLOWERS_DRAWN
+
+
+def bulk_ids(page):
+    return re.search(r'name="id" value="([\d,]*)"', page.text)[1]
+
+
+def test_bulk_legal_basis_then_publishing_for_everyone_found(admin, client, db):
+    medic = {"category_id": "5"}  # a sensitive category
+    first, second = admin.person(**medic), admin.person(name__uz_latn="Tajribayev Anvar", **medic)
+    kept = admin.person(name__uz_latn="Misolov", legal_basis="heirs_consent", legal_note="Письмо", **medic)
+    other = admin.person(name__uz_latn="Boshqa toifa")
+    review = admin.post("/people/bulk/review", {"action": "legal", "scope": "all", "category": "5"})
+    ids = bulk_ids(review)
+    assert set(ids.split(",")) == {str(first), str(second), str(kept)}
+    assert admin.post("/people/bulk", {"action": "legal", "id": ids, "legal_basis": "official_publication"}).status_code == 422
+    assert db.execute("SELECT count(*) FROM people WHERE legal_basis = 'official_publication'").fetchone()[0] == 0
+    r = admin.post("/people/bulk", {"action": "legal", "id": ids, "legal_basis": "official_publication", "legal_note": "Книга"})
+    assert r.status_code == 422 and "Misolov" not in r.text and "Мисолов" in r.text  # its own basis stays
+    assert [tuple(r) for r in db.execute("SELECT id, legal_basis, legal_note FROM people ORDER BY id")] == [
+        (first, "official_publication", "Книга"), (second, "official_publication", "Книга"),
+        (kept, "heirs_consent", "Письмо"), (other, "", "")]
+    assert admin.post("/people/bulk", {"action": "published", "id": ids}).status_code == 400
+    r = admin.post("/people/bulk", {"action": "published", "id": ids, "confirmed": "1", "back": "category=5"})
+    assert r.headers["location"] == "/admin/people?category=5&done=bulk"
+    assert client.get(f"/ru/person/{second}").status_code == 200
+    assert client.get(f"/ru/person/{other}").status_code == 404
+
+
+def test_bulk_publishing_leaves_unfounded_records_as_drafts(admin, client):
+    good, bad = admin.person(), admin.person(name__uz_latn="Manbasiz", sources="")
+    r = admin.post("/people/bulk", {"action": "published", "id": f"{good},{bad}", "confirmed": "1"})
+    assert r.status_code == 422 and "Нужен хотя бы один источник" in r.text
+    assert client.get(f"/ru/person/{good}").status_code == 200
+    assert client.get(f"/ru/person/{bad}").status_code == 404
+
+
+def test_bulk_delete_needs_the_number_of_records(admin, db):
+    ids = f"{admin.person()},{admin.person(name__uz_latn='Ikkinchi')}"
+    admin.person(name__uz_latn="Qoladi")
+    assert admin.post("/people/bulk", {"action": "delete", "id": ids}).status_code == 422
+    assert db.execute("SELECT count(*) FROM people").fetchone()[0] == 3
+    assert admin.post("/people/bulk", {"action": "delete", "id": ids, "count": "2"}).status_code == 303
+    assert db.execute("SELECT count(*) FROM people").fetchone()[0] == 1
