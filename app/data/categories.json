@@ -8,6 +8,12 @@
    "uz_latn": "Ikkinchi jahon urushi",
    "uz_cyrl": "Иккинчи жаҳон уруши",
    "en": "Second World War"
+  },
+  "description": {
+   "ru": "Призванные из Узбекистана, погибшие и пропавшие без вести на фронтах войны.",
+   "uz_latn": "Oʻzbekistondan chaqirilgan, jang maydonlarida halok boʻlgan va bedarak yoʻqolganlar.",
+   "uz_cyrl": "Ўзбекистондан чақирилган, жанг майдонларида ҳалок бўлган ва бедарак йўқолганлар.",
+   "en": "People from Uzbekistan who were killed or went missing at the front."
   }
  },
  {
@@ -19,6 +25,12 @@
    "uz_latn": "Huquqni muhofaza qilish organlari",
    "uz_cyrl": "Ҳуқуқни муҳофаза қилиш органлари",
    "en": "Law enforcement"
+  },
+  "description": {
+   "ru": "Сотрудники, погибшие при исполнении служебного долга.",
+   "uz_latn": "Xizmat burchini bajarayotganda halok boʻlgan xodimlar.",
+   "uz_cyrl": "Хизмат бурчини бажараётганда ҳалок бўлган ходимлар.",
+   "en": "Officers who died in the line of duty."
   }
  },
  {
@@ -30,6 +42,12 @@
    "uz_latn": "Harbiy xizmatchilar",
    "uz_cyrl": "Ҳарбий хизматчилар",
    "en": "Servicemen and servicewomen"
+  },
+  "description": {
+   "ru": "Военные, погибшие при защите страны и исполнении воинского долга.",
+   "uz_latn": "Vatan himoyasida va harbiy burchini bajarayotganda halok boʻlganlar.",
+   "uz_cyrl": "Ватан ҳимоясида ва ҳарбий бурчини бажараётганда ҳалок бўлганлар.",
+   "en": "Those who died defending the country or on military duty."
   }
  },
  {
@@ -41,6 +59,12 @@
    "uz_latn": "Oʻt oʻchiruvchilar va qutqaruvchilar",
    "uz_cyrl": "Ўт ўчирувчилар ва қутқарувчилар",
    "en": "Firefighters and rescuers"
+  },
+  "description": {
+   "ru": "Те, кто погиб, спасая других.",
+   "uz_latn": "Boshqalarni qutqarayotib halok boʻlganlar.",
+   "uz_cyrl": "Бошқаларни қутқараётиб ҳалок бўлганлар.",
+   "en": "Those who died saving others."
   }
  },
  {
@@ -52,6 +76,12 @@
    "uz_latn": "Tibbiyot xodimlari",
    "uz_cyrl": "Тиббиёт ходимлари",
    "en": "Medical workers"
+  },
+  "description": {
+   "ru": "Врачи, медсёстры и санитары, погибшие на своём посту.",
+   "uz_latn": "Oʻz burchini bajarayotganda vafot etgan shifokor, hamshira va sanitarlar.",
+   "uz_cyrl": "Ўз бурчини бажараётганда вафот этган шифокор, ҳамшира ва санитарлар.",
+   "en": "Doctors, nurses and orderlies who died while caring for others."
   }
  },
  {
@@ -63,6 +93,12 @@
    "uz_latn": "Jadidlar va maʼrifatparvarlar",
    "uz_cyrl": "Жадидлар ва маърифатпарварлар",
    "en": "Jadids and enlighteners"
+  },
+  "description": {
+   "ru": "Просветители начала XX века: учителя, литераторы, издатели.",
+   "uz_latn": "XX asr boshidagi maʼrifatparvarlar: muallimlar, adiblar, noshirlar.",
+   "uz_cyrl": "XX аср бошидаги маърифатпарварлар: муаллимлар, адиблар, ноширлар.",
+   "en": "Enlighteners of the early 20th century: teachers, writers, publishers."
   }
  },
  {
@@ -74,6 +110,12 @@
    "uz_latn": "Qatagʻon qurbonlari",
    "uz_cyrl": "Қатағон қурбонлари",
    "en": "Victims of repression"
+  },
+  "description": {
+   "ru": "Расстрелянные, сосланные и осуждённые по политическим обвинениям.",
+   "uz_latn": "Siyosiy ayblovlar bilan otilgan, surgun qilingan va qamalganlar.",
+   "uz_cyrl": "Сиёсий айбловлар билан отилган, сургун қилинган ва қамалганлар.",
+   "en": "People executed, exiled or imprisoned on political charges."
   }
  },
  {
@@ -85,6 +127,12 @@
    "uz_latn": "Afgʻoniston va Chernobil",
    "uz_cyrl": "Афғонистон ва Чернобиль",
    "en": "Afghanistan and Chernobyl"
+  },
+  "description": {
+   "ru": "Участники войны в Афганистане и ликвидаторы аварии на Чернобыльской АЭС.",
+   "uz_latn": "Afgʻonistondagi urush qatnashchilari va Chernobil halokati oqibatlarini bartaraf etganlar.",
+   "uz_cyrl": "Афғонистондаги уруш қатнашчилари ва Чернобил ҳалокати оқибатларини бартараф этганлар.",
+   "en": "Those who served in Afghanistan and those who dealt with the Chernobyl disaster."
   }
  }
 ]

@@ -1,11 +1,12 @@
 """SQLite access: one short-lived connection per request."""
 import json
+import shutil
 import sqlite3
 from pathlib import Path
 
 from .config import ROOT, Settings
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -23,7 +24,7 @@ def dumps(value) -> str:
 
 
 def init(settings: Settings) -> None:
-    """Create and seed the database on first start."""
+    """Create and seed the database on first start, upgrade an older one."""
     settings.documents_dir.mkdir(parents=True, exist_ok=True)
     db = connect(settings.db_path)
     try:
@@ -34,7 +35,14 @@ def init(settings: Settings) -> None:
             # One transaction: a failed seed leaves an empty file, and the next start tries again.
             with db:
                 db.executescript("BEGIN IMMEDIATE;" + schema)
-                _seed(db, settings.seed_dir)
+                _seed(db, settings)
+                db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        elif version == 1:
+            with db:
+                db.executescript("BEGIN IMMEDIATE;" + (ROOT / "app/migrations/2.sql").read_text())
+                _describe_categories(db)
+                _seed_quotes(db, settings, "/9187")  # added to the seed together with version 2
+                _seed_portraits(db, settings)
                 db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         elif version != SCHEMA_VERSION:
             raise RuntimeError(f"Database version {version}, expected {SCHEMA_VERSION}")
@@ -42,21 +50,42 @@ def init(settings: Settings) -> None:
         db.close()
 
 
-def _seed(db: sqlite3.Connection, seed_dir: Path) -> None:
-    def rows(name):
-        return enumerate(json.loads((ROOT / "app/data" / name).read_text()))
+def _rows(name: str):
+    return enumerate(json.loads((ROOT / "app/data" / name).read_text()))
 
-    for i, c in rows("categories.json"):
-        db.execute("INSERT INTO categories (slug, name, icon, sensitive, sort) VALUES (?,?,?,?,?)",
-                   (c["slug"], dumps(c["name"]), c["icon"], c["sensitive"], i))
-    for i, r in rows("regions.json"):
-        db.execute("INSERT INTO regions (slug, name, map_path, sort) VALUES (?,?,?,?)",
-                   (r["slug"], dumps(r["name"]), r["map_path"], i))
-    for i, m in rows("medals.json"):
-        db.execute("INSERT INTO medals (slug, name, sort) VALUES (?,?,?)", (m["slug"], dumps(m["name"]), i))
-    quotes = seed_dir / "quotes.json"
-    if quotes.exists():
+
+def _describe_categories(db: sqlite3.Connection) -> None:
+    for _, c in _rows("categories.json"):
+        db.execute("UPDATE categories SET description = ? WHERE slug = ?", (dumps(c["description"]), c["slug"]))
+
+
+def _seed_quotes(db: sqlite3.Connection, settings: Settings, source: str = "") -> None:
+    path = settings.seed_dir / "quotes.json"
+    if path.exists():
         db.executemany(
             "INSERT INTO quotes (text, lang, author, date, occasion, source_url)"
             " VALUES (:text, :lang, :author, :date, :occasion, :source_url)",
-            json.loads(quotes.read_text()))
+            [q for q in json.loads(path.read_text()) if q["source_url"].endswith(source)])
+
+
+def _seed_portraits(db: sqlite3.Connection, settings: Settings) -> None:
+    path = settings.seed_dir / "portraits.json"
+    for p in json.loads(path.read_text()) if path.exists() else ():
+        shutil.copyfile(settings.seed_dir / p["file"], settings.documents_dir / p["file"])
+        portrait_id = db.execute(
+            "INSERT INTO portraits (name, filename, credit, license, license_url, source_url) VALUES (?,?,?,?,?,?)",
+            (dumps(p["name"]), p["file"], p["credit"], p["license"], p["license_url"], p["source_url"])).lastrowid
+        db.executemany("UPDATE quotes SET portrait_id = ? WHERE author = ?", [(portrait_id, a) for a in p["quotes_by"]])
+
+
+def _seed(db: sqlite3.Connection, settings: Settings) -> None:
+    for i, c in _rows("categories.json"):
+        db.execute("INSERT INTO categories (slug, name, description, icon, sensitive, sort) VALUES (?,?,?,?,?,?)",
+                   (c["slug"], dumps(c["name"]), dumps(c["description"]), c["icon"], c["sensitive"], i))
+    for i, r in _rows("regions.json"):
+        db.execute("INSERT INTO regions (slug, name, map_path, sort) VALUES (?,?,?,?)",
+                   (r["slug"], dumps(r["name"]), r["map_path"], i))
+    for i, m in _rows("medals.json"):
+        db.execute("INSERT INTO medals (slug, name, sort) VALUES (?,?,?)", (m["slug"], dumps(m["name"]), i))
+    _seed_quotes(db, settings)
+    _seed_portraits(db, settings)

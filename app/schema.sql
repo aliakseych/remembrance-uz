@@ -6,6 +6,7 @@ CREATE TABLE categories (
     id INTEGER PRIMARY KEY,
     slug TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL CHECK (json_valid(name)),
+    description TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(description)),
     icon TEXT NOT NULL,
     sensitive INTEGER NOT NULL DEFAULT 0,  -- belonging to it is special personal data
     sort INTEGER NOT NULL DEFAULT 0,
@@ -100,7 +101,7 @@ CREATE INDEX history_person ON history (person_id);
 
 CREATE TABLE messages (
     id INTEGER PRIMARY KEY,
-    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    person_id INTEGER REFERENCES people(id) ON DELETE CASCADE,  -- NULL: thanks to everyone
     author TEXT NOT NULL,
     relation TEXT NOT NULL DEFAULT '',
     text TEXT NOT NULL,
@@ -127,6 +128,18 @@ CREATE TABLE suggestions (
 );
 CREATE INDEX suggestions_status ON suggestions (status);
 
+-- Photographs shown next to quotes. Never of the people remembered on the site.
+CREATE TABLE portraits (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL CHECK (json_valid(name)),
+    filename TEXT NOT NULL,
+    credit TEXT NOT NULL,
+    license TEXT NOT NULL,
+    license_url TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1
+);
+
 -- Shown only in the language the words were officially published in.
 CREATE TABLE quotes (
     id INTEGER PRIMARY KEY,
@@ -136,6 +149,7 @@ CREATE TABLE quotes (
     date TEXT NOT NULL,
     occasion TEXT NOT NULL DEFAULT '',
     source_url TEXT NOT NULL,
+    portrait_id INTEGER REFERENCES portraits(id),
     active INTEGER NOT NULL DEFAULT 1
 );
 
@@ -160,6 +174,10 @@ CREATE TABLE flower_visits (
     visitor TEXT NOT NULL,
     PRIMARY KEY (person_id, visitor)
 ) WITHOUT ROWID;
+
+-- Flowers laid for everyone at once.
+CREATE TABLE common_flowers (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+CREATE TABLE common_flower_visits (visitor TEXT PRIMARY KEY) WITHOUT ROWID;
 
 -- CSV files waiting for confirmation after a dry run.
 CREATE TABLE imports (
