@@ -29,7 +29,7 @@ Run a single process: rate limits are kept in memory.
 
 Everything lives in the `/data` volume (`./data` without Docker): `memorial.db`, uploaded scans in `documents/` and the session key. Copy the database with `sqlite3 memorial.db ".backup copy.db"`, not as a plain file, while the site is running.
 
-The first start creates the categories, regions, medals and the quotes from `seed/quotes.json`. After that they are edited only in the admin panel, as are the page texts and interface strings.
+The first start creates the categories, regions, medals, the quotes from `seed/quotes.json` and the portrait shown next to them from `seed/portraits.json`. After that they are edited only in the admin panel, as are the page texts and interface strings. A database of an older version is upgraded at start; copy it first.
 
 To preview the site with invented records marked TEST:
 
@@ -44,6 +44,8 @@ docker compose exec web python -m scripts.load_test_data --remove   # delete
 - A person is published only with at least one source. A cause of death, a sensitive category or veteran status also needs a legal basis with a note.
 - Publishing a person, a scan or a message, and editing a published person, requires confirming that sensitive details were checked.
 - Deleting a person can also delete the linked suggestions. Old values in the change history can be erased one entry at a time.
+- Photographs of the people remembered here are not published. A portrait next to a quote shows only the author of the quote, with the photographer's credit and licence.
+- Visitors can thank everyone at once or lay flowers for everyone; these messages go through the same review.
 - Files are uploaded only by the administrator and are served as they are, so remove ID numbers and photo metadata first.
 - Names are stored per language. Missing spellings are produced automatically and can be overridden.
 
@@ -70,4 +72,4 @@ The site keeps no access log. If the proxy does, limit how long it is stored: it
 
 ## Licences of bundled assets
 
-Inter font: SIL Open Font License (`app/static/fonts/OFL.txt`). Icons: Lucide, ISC. Region outlines: Natural Earth, public domain.
+Inter: SIL Open Font License (`app/static/fonts/OFL-Inter.txt`). Remembrance Display is the Forum font, renamed as its licence requires, with the Uzbek letters ʻ and ʼ added: SIL Open Font License (`app/static/fonts/OFL-Forum.txt`). President's portrait (`seed/president.jpg`): Press Service of the President of the Republic of Uzbekistan / president.uz, CC BY-SA 4.0, credit in `seed/portraits.json`. Icons: Lucide, ISC. Region outlines: Natural Earth, public domain.

@@ -36,7 +36,8 @@ Retrieved 2026-12-26. Sources are lex.uz; Russian and English texts there are pa
 
 ## 5. President's words and image
 - Criminal Code art. 158(3): insulting or defaming the President, including online, is a crime.
-- No specific ban on quoting was found (UNCERTAIN). Quote verbatim only, with date and link to the official page, only in a language actually published there. No photo or portrait, no suggestion of endorsement or official status.
+- No specific ban on quoting was found (UNCERTAIN). Quote verbatim only, with date and link to the official page, only in a language actually published there. No suggestion of endorsement or official status.
+- **Portrait:** the safest choice is none. The project owner decided to show one next to the quotes. Conditions: only the CC BY-SA 4.0 official portrait from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Shavkat_Mirziyoyev_official_portrait.jpg), unedited and uncropped, with visible credit, licence link and the statement that the site is independent of the state and of the person quoted. UNCERTAIN: president.uz itself says "All rights reserved", and the licence does not cover the right to one's image (Civil Code art. 99); ask the presidential press service in writing. It can be hidden at once under «Портреты» in the admin panel.
 
 ## Checklist
 **Must**
@@ -56,4 +57,4 @@ Retrieved 2026-12-26. Sources are lex.uz; Russian and English texts there are pa
 5. Present the site as media or as a state project; monetise state symbols.
 
 ## Open questions for a lawyer
-Consent for long-dead persons whose heirs are unknown (WW2, 1930s); reuse of official memory-book lists; whether the operator must be a legal entity; foreign hosting given the Art. 46²/141² wording.
+Use of the President's portrait on a private memorial site (section 5). Consent for long-dead persons whose heirs are unknown (WW2, 1930s); reuse of official memory-book lists; whether the operator must be a legal entity; foreign hosting given the Art. 46²/141² wording.
