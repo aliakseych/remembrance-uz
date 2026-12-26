@@ -417,7 +417,7 @@ def suggestion_decide(admin: AdminDep, form: AdminForm, suggestion_id: Id):
 
 @router.get("/messages")
 def messages(admin: AdminDep, status: str = "new"):
-    rows = admin.db.execute("SELECT m.*, p.name AS person_name FROM messages m JOIN people p ON p.id = m.person_id"
+    rows = admin.db.execute("SELECT m.*, p.name AS person_name FROM messages m LEFT JOIN people p ON p.id = m.person_id"
                             " WHERE m.status = ? ORDER BY m.id DESC LIMIT 200", (status,)).fetchall()
     return admin.render("messages.html", rows=rows, status=status)
 
@@ -525,13 +525,13 @@ def text_save(admin: AdminDep, form: AdminForm, key: str):
     return go("/texts?done=saved")
 
 
-# Simple lists: categories, regions, medals, memorial places, quotes
+# Simple lists: categories, regions, medals, memorial places, portraits, quotes
 
 @dataclass(frozen=True)
 class Field:
     name: str
     label: str
-    kind: str = "text"  # text, long, localized, localized_long, int, float, bool, choice, region, url, slug, date
+    kind: str = "text"  # text, long, localized, localized_long, int, float, bool, choice, region, portrait, image, url, slug, date
     required: bool = False
     choices: tuple = ()
     hint: str = ""
@@ -550,6 +550,7 @@ SORT = Field("sort", "Порядок", "int")
 ENTITIES = {
     "categories": Entity("Категории", "sort, id", (
         Field("name", "Название", "localized", True), SLUG,
+        Field("description", "Кого объединяет категория", "localized_long"),
         Field("icon", "Значок", "choice", True, tuple((i, i) for i in ICONS)),
         Field("sensitive", "Особые персональные данные", "bool",
               hint="Для публикации людей этой категории потребуется правовое основание."
@@ -565,6 +566,14 @@ ENTITIES = {
         Field("lat", "Широта", "float", hint="Например, 41.3111"),
         Field("lon", "Долгота", "float", hint="Например, 69.2797"),
         Field("source_url", "Источник", "url"), Field("active", "Показывать на сайте", "bool"))),
+    "portraits": Entity("Портреты", "id", (
+        Field("name", "Кто на снимке", "localized", True),
+        Field("filename", "Снимок", "image", True,
+              hint="JPEG, PNG или WebP до 10 МБ. Только автор цитаты: снимки людей, чью память хранит сайт, не публикуются."),
+        Field("credit", "Автор снимка и источник", required=True, hint="Показывается рядом со снимком."),
+        Field("license", "Лицензия или разрешение", required=True, hint="Например, CC BY-SA 4.0"),
+        Field("license_url", "Текст лицензии", "url"), Field("source_url", "Страница снимка", "url", True),
+        Field("active", "Показывать на сайте", "bool"))),
     "quotes": Entity("Цитаты", "date DESC, id", (
         Field("text", "Текст, дословно", "long", True),
         Field("lang", "Язык официальной публикации", "choice", True,
@@ -572,6 +581,7 @@ ENTITIES = {
         Field("author", "Автор", required=True),
         Field("date", "Дата", "date", True, hint="ГГГГ-ММ-ДД"),
         Field("occasion", "Повод"), Field("source_url", "Официальная страница", "url", True),
+        Field("portrait_id", "Портрет", "portrait"),
         Field("active", "Показывать на сайте", "bool")), label="text"),
 }
 
@@ -597,7 +607,7 @@ def parse_field(field: Field, form: FormData):
         return int(bool(raw))
     if field.required and not raw:
         raise ValueError("обязательное поле")
-    if field.kind == "region":
+    if field.kind in ("region", "portrait"):
         return to_int(raw)
     if field.kind == "int":
         if not re.fullmatch(r"-?\d{1,6}|", raw, re.ASCII):
@@ -633,6 +643,7 @@ def parse_field(field: Field, form: FormData):
 def entity_form(admin: Admin, name: str, entity: Entity, row, errors=None):
     return admin.render("entity_form.html", 422 if errors else 200, name=name, entity=entity, row=row,
                         errors=errors or [],
+                        portraits=admin.db.execute("SELECT * FROM portraits ORDER BY id").fetchall(),
                         regions=admin.db.execute("SELECT * FROM regions ORDER BY sort, id").fetchall())
 
 
@@ -654,34 +665,63 @@ def entity_edit(admin: AdminDep, spec: EntityDep, entity: str, row_id: Id):
 
 @router.post("/lists/{entity}/new")
 def entity_create(admin: AdminDep, form: AdminForm, spec: EntityDep, entity: str):
-    return entity_save(admin, form, spec, entity, None)
+    return entity_save(admin, form, spec, entity, {})
 
 
 @router.post("/lists/{entity}/{row_id}")
 def entity_update(admin: AdminDep, form: AdminForm, spec: EntityDep, entity: str, row_id: Id):
-    admin.one(f"SELECT id FROM {entity} WHERE id = ?", row_id)
-    return entity_save(admin, form, spec, entity, row_id)
+    return entity_save(admin, form, spec, entity, dict(admin.one(f"SELECT * FROM {entity} WHERE id = ?", row_id)))
 
 
-def entity_save(admin: Admin, form: FormData, spec: Entity, entity: str, row_id: int | None):
-    values, errors = {}, []
+def read_image(form: FormData, name: str) -> tuple[bytes, str]:
+    """Uploaded picture and its suffix; empty when no file was chosen."""
+    upload = form.get(name)
+    content = upload.file.read(MAX_FILE + 1) if isinstance(upload, UploadFile) else b""
+    if not content:
+        return b"", ""
+    kind = sniff(content)
+    if len(content) > MAX_FILE or not kind or not kind[0].startswith("image/"):
+        raise ValueError("нужен файл JPEG, PNG или WebP до 10 МБ")
+    return content, kind[1]
+
+
+def entity_save(admin: Admin, form: FormData, spec: Entity, entity: str, old: dict):
+    """Insert or update a row; `old` is empty for a new one."""
+    values, errors, row_id = {}, [], old.get("id")
+    image, new_file, old_file = b"", None, None
     for field in spec.fields:
         try:
-            values[field.name] = parse_field(field, form)
+            if field.kind == "image":
+                image, suffix = read_image(form, field.name)
+                values[field.name] = secrets.token_hex(16) + suffix if image else old.get(field.name, "")
+                if not values[field.name]:
+                    raise ValueError("выберите файл")
+                if image:
+                    folder = admin.request.app.state.settings.documents_dir
+                    new_file, old_file = folder / values[field.name], old.get(field.name) and folder / old[field.name]
+            else:
+                values[field.name] = parse_field(field, form)
         except ValueError as e:
             localized = field.kind.startswith("localized")
-            values[field.name] = dumps(localized_field(form, field.name)) if localized else text_field(form, field.name)
+            values[field.name] = (old.get(field.name, "") if field.kind == "image" else
+                                  dumps(localized_field(form, field.name)) if localized else text_field(form, field.name))
             errors.append(f"{field.label}: {e}.")
     if not errors:
         if row_id is None:
             sql = f"INSERT INTO {entity} ({', '.join(values)}) VALUES ({', '.join(':' + c for c in values)})"
         else:
             sql = f"UPDATE {entity} SET {', '.join(f'{c} = :{c}' for c in values)} WHERE id = :id"
+        if new_file:
+            new_file.write_bytes(image)
         try:
             with admin.db as db:
                 db.execute(sql, values | {"id": row_id})
+            if old_file:
+                old_file.unlink(missing_ok=True)
             return go(f"/lists/{entity}?done=saved")
         except sqlite3.IntegrityError as e:
+            if new_file:
+                new_file.unlink()
             errors.append("Такой код уже есть." if "UNIQUE" in str(e) else "Выбранного значения больше нет.")
     return entity_form(admin, entity, spec, values | {"id": row_id}, errors)
 
@@ -693,5 +733,8 @@ def entity_delete(admin: AdminDep, form: AdminForm, spec: EntityDep, entity: str
         with admin.db as db:
             db.execute(f"DELETE FROM {entity} WHERE id = ?", (row_id,))
     except sqlite3.IntegrityError:
-        return entity_form(admin, entity, spec, row, ["Нельзя удалить: на это значение ссылаются записи людей или мест."])
+        return entity_form(admin, entity, spec, row, ["Нельзя удалить: на это значение ссылаются другие записи."])
+    for field in spec.fields:
+        if field.kind == "image":
+            (admin.request.app.state.settings.documents_dir / row[field.name]).unlink(missing_ok=True)
     return go(f"/lists/{entity}?done=deleted")

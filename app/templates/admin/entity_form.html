@@ -2,12 +2,14 @@
 {% block title %}{{ entity.title }}{% endblock %}
 {% block main %}<p><a href="/admin/lists/{{ name }}">{{ entity.title }}</a></p><h1>{{ "Изменить" if row.id else "Добавить" }}</h1>
 {{ f.errors(errors) }}
-<form method="post" action="/admin/lists/{{ name }}/{{ row.id or "new" }}">{{ f.csrf(csrf) }}
+<form method="post" enctype="multipart/form-data" action="/admin/lists/{{ name }}/{{ row.id or "new" }}">{{ f.csrf(csrf) }}
 {% for x in entity.fields %}{% set value = row.get(x.name) %}
 {% if x.kind.startswith("localized") %}{{ f.localized(x.name, x.label, value, x.kind == "localized_long", x.hint) }}
 {% elif x.kind == "bool" %}<div class="field"><label class="check"><input type="checkbox" name="{{ x.name }}" value="1"{% if value %} checked{% endif %}><span>{{ x.label }}</span></label>{% if x.hint %}<p class="help">{{ x.hint }}</p>{% endif %}</div>
 {% elif x.kind == "choice" %}{{ f.select(x.name, x.label, x.choices, value, "Выберите", x.hint) }}
 {% elif x.kind == "region" %}{{ f.row_select(x.name, x.label, regions, value, "Не указан") }}
+{% elif x.kind == "portrait" %}{{ f.row_select(x.name, x.label, portraits, value, "Без портрета") }}
+{% elif x.kind == "image" %}<div class="field"><label for="f-{{ x.name }}">{{ x.label }}</label>{% if row.id and row.active %}<img class="thumb" src="/ru/portrait/{{ row.id }}?{{ value }}" alt="">{% endif %}<input type="file" id="f-{{ x.name }}" name="{{ x.name }}" accept="image/jpeg,image/png,image/webp"><p class="help">{{ x.hint }}{% if value %} Без нового файла останется прежний снимок.{% endif %}</p></div>
 {% elif x.kind == "long" %}{{ f.area(x.name, x.label, value, x.hint) }}
 {% else %}{{ f.input(x.name, x.label, value, x.hint) }}{% endif %}{% endfor %}
 <button class="button button--main">Сохранить</button></form>

@@ -1,6 +1,6 @@
 {% import "ui.html" as ui %}
 {% macro links() %}
-{% for path, key in [("people", "people"), ("calendar", "calendar"), ("map", "map"), ("stories", "stories"), ("stats", "stats"), ("suggest", "suggest")] %}
+{% for path, key in [("people", "people"), ("calendar", "calendar"), ("map", "map"), ("stories", "stories"), ("stats", "stats"), ("thanks", "thanks"), ("suggest", "suggest")] %}
 <a href="/{{ t.slug }}/{{ path }}"{% if section == key %} aria-current="page"{% endif %}>{{ t("nav." ~ key) }}</a>
 {% endfor %}
 {% endmacro %}
@@ -12,31 +12,34 @@
 <title>{% block title %}{% endblock %} · {{ t("site.name") }}</title>
 <meta name="description" content="{% block description %}{{ t("site.description") }}{% endblock %}">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#0b0c0d">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+<link rel="preload" href="/static/fonts/display-{{ "cyrillic" if t.lang in ("ru", "uz_cyrl") else "latin" }}.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/static/site.js?v={{ asset_version }}" defer></script>
 {% for code, slug in SLUG_OF.items() if code != "uz_new" %}
 <link rel="alternate" hreflang="{{ HTML_LANG[code] }}" href="{{ request.url.scheme }}://{{ request.url.netloc }}/{{ slug }}{{ "/" ~ rest if rest }}">
 {% endfor %}
 </head>
 <body>
 <a class="skip" href="#main">{{ t("skip") }}</a>
-<header class="top">
-  <a class="top__home" href="/{{ t.slug }}"{% if section == "home" %} aria-current="page"{% endif %}>{{ t("nav.home") }}</a>
+<header class="top"><div class="wrap top__in">
+  <a class="top__home" href="/{{ t.slug }}"{% if section == "home" %} aria-current="page"{% endif %} aria-label="{{ t("site.name") }}. {{ t("nav.home") }}">{{ ui.icon("flower-2") }}<span>{{ t("site.name") }}</span></a>
   <nav class="top__links" aria-label="{{ t("menu") }}">{{ links() }}</nav>
-  <details class="drop drop--menu"><summary>{{ t("menu") }}</summary><nav aria-label="{{ t("menu") }}">{{ links() }}</nav></details>
-  <details class="drop drop--lang"><summary aria-label="{{ t("lang.choose") }}: {{ LABELS[t.lang] }}">{{ LABELS[t.lang] }}</summary>
+  <details class="drop drop--lang"><summary aria-label="{{ t("lang.choose") }}: {{ LABELS[t.lang] }}">{{ ui.icon("globe") }}<span>{{ LABELS[t.lang] }}</span></summary>
     <nav aria-label="{{ t("lang.choose") }}">
     {% for code, slug in SLUG_OF.items() %}
     <a href="/{{ slug }}{{ "/" ~ rest if rest }}{{ "?" ~ query if query and not flash }}" lang="{{ HTML_LANG[code] }}"{% if code == t.lang %} aria-current="true"{% endif %}>{{ LABELS[code] }}</a>
     {% endfor %}
     </nav>
   </details>
-</header>
-<main id="main" tabindex="-1">{% block main %}{% endblock %}</main>
-<footer class="bottom">
-  <p>{{ t("footer.unofficial") }}</p>
-  <p><a href="/{{ t.slug }}/about">{{ t("nav.about") }}</a> <a href="/{{ t.slug }}/privacy">{{ t("nav.privacy") }}</a></p>
-</footer>
+  <details class="drop drop--menu"><summary>{{ ui.icon("menu") }}<span class="hidden">{{ t("menu") }}</span></summary><nav aria-label="{{ t("menu") }}">{{ links() }}</nav></details>
+</div></header>
+<main id="main" tabindex="-1">{% block page %}<div class="wrap page">{% block main %}{% endblock %}</div>{% endblock %}</main>
+<footer class="bottom"><div class="wrap bottom__in">
+  <div><p class="bottom__name">{{ t("site.name") }}</p><p>{{ t("footer.unofficial") }}</p>
+  {% if t("operator.name") or t("operator.contact") %}<p>{{ t("operator.label") }}: {{ [t("operator.name"), t("operator.contact")]|select|join(", ") }}</p>{% endif %}</div>
+  <nav class="bottom__links" aria-label="{{ t("site.name") }}">{{ links() }}<a href="/{{ t.slug }}/about">{{ t("nav.about") }}</a><a href="/{{ t.slug }}/privacy">{{ t("nav.privacy") }}</a></nav>
+</div></footer>
 </body>
 </html>

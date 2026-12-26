@@ -57,7 +57,7 @@ class Page:
 
     def person(self, person_id: int):
         row = self.db.execute(
-            "SELECT p.*, c.name AS category_name, c.slug AS category_slug, r.name AS region_name, r.slug AS region_slug"
+            "SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, r.name AS region_name, r.slug AS region_slug"
             " FROM people p JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
             " WHERE p.id = ? AND p.verification = 'published'", (person_id,)).fetchone()
         if not row:
@@ -87,18 +87,62 @@ def root(request: Request):
     return RedirectResponse(f"/{slug}", 302, {"Vary": "Accept-Language, Cookie", "Cache-Control": "no-cache"})
 
 
-def quote_of_the_day(page: Page):
-    """Uzbek quotes are shown exactly as published, in either script, never converted."""
-    lang = page.t.lang
-    rows = page.db.execute("SELECT * FROM quotes WHERE active AND lang = ? ORDER BY id", (lang,)).fetchall()
-    if not rows and lang in i18n.UZBEK:
-        rows = page.db.execute("SELECT * FROM quotes WHERE active AND lang = 'uz_latn' ORDER BY id").fetchall()
-    return rows[today().toordinal() % len(rows)] if rows else None
+QUOTES = ("SELECT q.*, p.name AS portrait_name, p.credit, p.license, p.license_url, p.source_url AS portrait_url"
+          " FROM quotes q LEFT JOIN portraits p ON p.id = q.portrait_id AND p.active"
+          " WHERE q.active AND q.lang = ? ORDER BY q.date DESC, q.id")
+
+
+def quotes_for(page: Page) -> list:
+    """Quotes with their portraits, a different one first each day. Uzbek quotes are shown
+    exactly as published, in either script, never converted."""
+    rows = page.db.execute(QUOTES, (page.t.lang,)).fetchall()
+    if not rows and page.t.lang in i18n.UZBEK:
+        rows = page.db.execute(QUOTES, ("uz_latn",)).fetchall()
+    first = today().toordinal() % len(rows) if rows else 0
+    return rows[first:] + rows[:first]
+
+
+PEOPLE = ("SELECT p.*, c.name AS category_name, r.name AS region_name{extra} FROM people p"
+          " JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
+          " WHERE p.verification = 'published'")
+STORIES = (" FROM messages m JOIN people p ON p.id = m.person_id"
+           " WHERE m.status = 'published' AND p.verification = 'published'")
+THANKS = " FROM messages WHERE person_id IS NULL AND status = 'published'"
+
+
+def nearest_dates(db, limit: int = 4) -> list:
+    """Remembrance dates from today onwards, wrapping around the year."""
+    return db.execute(
+        PEOPLE.format(extra=", substr(p.death, 6) AS day") + " AND length(p.death) = 10"
+        " ORDER BY substr(p.death, 6) < ?, substr(p.death, 6), p.death LIMIT ?", (f"{today():%m-%d}", limit)).fetchall()
+
+
+def common_flowers(db) -> int:
+    return db.execute("SELECT coalesce(sum(n), 0) FROM common_flowers").fetchone()[0]
 
 
 @router.get("/{lang}")
 def home(page: PageDep):
-    return page.render("home.html", categories=page.categories(), quote=quote_of_the_day(page))
+    db = page.db
+    categories = db.execute(
+        "SELECT c.*, (SELECT count(*) FROM people p WHERE p.category_id = c.id AND p.verification = 'published') AS n"
+        " FROM categories c WHERE c.active ORDER BY c.sort, c.id").fetchall()
+    names, laid = db.execute("SELECT count(*), coalesce(sum(flowers), 0) FROM people"
+                             " WHERE verification = 'published'").fetchone()
+    flowers = common_flowers(db)
+    stories, thanks = (db.execute("SELECT count(*)" + source).fetchone()[0] for source in (STORIES, THANKS))
+    regions, shapes, memorials, points = map_data(db)
+    totals = [("landmark", "nav.people", names, "/people"), ("flower-2", "count.flowers", laid + flowers, "#flowers"),
+              ("book-heart", "messages.title", stories + thanks, "/stories"),
+              ("map-pin", "map.memorials", len(memorials), "/map")]
+    return page.render(
+        "home.html", categories=categories, quotes=quotes_for(page), totals=[row for row in totals if row[2]], flowers=flowers,
+        recent=db.execute(PEOPLE.format(extra="") + " ORDER BY (SELECT max(id) FROM history h WHERE h.person_id = p.id"
+                          " AND h.action = 'published') DESC, p.id DESC LIMIT 14").fetchall(),
+        dates=nearest_dates(db), now=today(),
+        thanks=db.execute("SELECT *" + THANKS + " ORDER BY id DESC LIMIT 2").fetchall(),
+        stories=db.execute("SELECT m.*, p.name" + STORIES + " ORDER BY m.id DESC LIMIT 3").fetchall(),
+        shapes=shapes, points=points, regions=regions, memorials=memorials, width=MAP_WIDTH, height=MAP_HEIGHT)
 
 
 @router.get("/{lang}/people")
@@ -140,6 +184,10 @@ def render_person(page: Page, row, errors=None, values=None):
         memorials=db.execute("SELECT m.* FROM memorials m JOIN person_memorials x ON x.memorial_id = m.id"
                              " WHERE x.person_id = ? AND m.active ORDER BY m.id", (pid,)).fetchall(),
         documents=db.execute("SELECT * FROM documents WHERE person_id = ? AND published ORDER BY id", (pid,)).fetchall(),
+        shapes=db.execute("SELECT * FROM regions WHERE map_path <> '' ORDER BY sort").fetchall()
+        if row["region_id"] else [], width=MAP_WIDTH, height=MAP_HEIGHT,
+        others=db.execute(PEOPLE.format(extra="") + " AND p.category_id = ? AND p.id <> ? ORDER BY p.id > ?, p.id DESC LIMIT 5",
+                          (row["category_id"], pid, pid)).fetchall(),
         messages=db.execute("SELECT * FROM messages WHERE person_id = ? AND status = 'published'"
                             " ORDER BY id DESC LIMIT 200", (pid,)).fetchall(),
         history=[h for h in history if h["action"] != "updated" or h["fields"]],
@@ -149,12 +197,30 @@ def render_person(page: Page, row, errors=None, values=None):
 @router.post("/{lang}/person/{person_id}/flower")
 def flower(page: PageDep, person_id: Id):
     page.person(person_id)
+    return accept_flower(page, person_id, f"/person/{person_id}")
+
+
+@router.post("/{lang}/flower")
+def flower_for_everyone(page: PageDep):
+    return accept_flower(page, None, "")
+
+
+def accept_flower(page: Page, person_id: int | None, back: str):
     if not page.allow("flower", 60):
         done = "flower_limit"
     else:
         visitor = client_key(page.request) + "\n" + page.request.headers.get("user-agent", "")
         done = "flower" if lay_flower(page.db, person_id, visitor) else "flower_already"
-    return RedirectResponse(page.url(f"/person/{person_id}?done={done}#flowers"), 303)
+    return RedirectResponse(page.url(f"{back}?done={done}#flowers"), 303)
+
+
+@router.get("/{lang}/portrait/{portrait_id}")
+def portrait(page: PageDep, portrait_id: Id):
+    row = page.db.execute("SELECT filename FROM portraits WHERE id = ? AND active", (portrait_id,)).fetchone()
+    if not row:
+        raise HTTPException(404)
+    return FileResponse(page.request.app.state.settings.documents_dir / row["filename"],
+                        headers={"Cache-Control": "public, max-age=3600"})
 
 
 @router.get("/{lang}/document/{document_id}")
@@ -180,6 +246,11 @@ def check_lengths(t: Translator, values: dict, limits: dict, required: tuple) ->
 @router.post("/{lang}/person/{person_id}/message")
 def message(page: PageDep, person_id: Id, form: FormDep):
     row = page.person(person_id)
+    return accept_message(page, form, person_id, lambda errors, values: render_person(page, row, errors, values),
+                          f"/person/{person_id}?done=message#messages")
+
+
+def accept_message(page: Page, form: FormData, person_id: int | None, show_errors, success: str):
     values = {f: text_field(form, f) for f in ("author", "relation", "text")}
     errors = check_lengths(page.t, values, {"author": 100, "relation": 100, "text": 3000}, ("author", "text"))
     if not form.get("consent"):
@@ -188,13 +259,32 @@ def message(page: PageDep, person_id: Id, form: FormDep):
     if not errors and not trapped and not page.allow("message", 5):
         errors["form"] = page.t("error.limit")
     if errors:
-        return render_person(page, row, errors, values)
+        return show_errors(errors, values)
     if not trapped:
         with page.db as db:
             db.execute("INSERT INTO messages (person_id, author, relation, text, lang, consent_text)"
                        " VALUES (?,?,?,?,?,?)",
                        (person_id, *values.values(), page.t.lang, page.t("messages.consent")))
-    return RedirectResponse(page.url(f"/person/{person_id}?done=message#messages"), 303)
+    return RedirectResponse(page.url(success), 303)
+
+
+@router.get("/{lang}/thanks")
+def thanks(page: PageDep, p: str = "1"):
+    return render_thanks(page, number=max(1, to_int(p) or 1))
+
+
+def render_thanks(page: Page, errors=None, values=None, number: int = 1):
+    total = page.db.execute("SELECT count(*)" + THANKS).fetchone()[0]
+    rows = page.db.execute("SELECT *" + THANKS + " ORDER BY id DESC LIMIT ? OFFSET ?",
+                           (STORIES_PER_PAGE, (number - 1) * STORIES_PER_PAGE)).fetchall()
+    return page.render("thanks.html", 422 if errors else 200, messages=rows, page_number=number,
+                       pages=max(1, -(-total // STORIES_PER_PAGE)), errors=errors or {}, values=values or {})
+
+
+@router.post("/{lang}/thanks")
+def thanks_send(page: PageDep, form: FormDep):
+    return accept_message(page, form, None, lambda errors, values: render_thanks(page, errors, values),
+                          "/thanks?done=message#messages")
 
 
 SUGGEST_LIMITS = {"name": 200, "birth": 10, "death": 10, "rank": 300, "cause": 1000, "story": 6000, "sources": 2000,
@@ -289,9 +379,7 @@ def on_this_day(page: PageDep, month: str = "", day: str = ""):
         raise HTTPException(404)
     key = f"{m:02}-{d:02}"
     rows = page.db.execute(
-        "SELECT p.*, c.name AS category_name, r.name AS region_name, substr(p.death, 6) = :key AS died FROM people p"
-        " JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
-        " WHERE p.verification = 'published' AND (substr(p.death, 6) = :key OR substr(p.birth, 6) = :key)"
+        PEOPLE.format(extra=", substr(p.death, 6) = :key AS died") + " AND (substr(p.death, 6) = :key OR substr(p.birth, 6) = :key)"
         " ORDER BY died DESC, p.death", {"key": key}).fetchall()
     marked = {int(r[0]) for r in page.db.execute(
         "SELECT substr(death, 9) FROM people WHERE verification = 'published' AND length(death) = 10"
@@ -303,29 +391,33 @@ def on_this_day(page: PageDep, month: str = "", day: str = ""):
                        days=29 if m == 2 else calendar.monthrange(now.year, m)[1])
 
 
-@router.get("/{lang}/map")
-def memory_map(page: PageDep):
-    regions = page.db.execute(
+def map_data(db):
+    """Regions with counts, their shaded outlines, memorial places and their points."""
+    regions = db.execute(
         "SELECT r.*, (SELECT count(*) FROM people p WHERE p.region_id = r.id AND p.verification = 'published') AS n"
         " FROM regions r ORDER BY r.sort, r.id").fetchall()
-    memorials = page.db.execute(
+    memorials = db.execute(
         "SELECT m.*, r.name AS region_name FROM memorials m LEFT JOIN regions r ON r.id = m.region_id"
         " WHERE m.active ORDER BY r.sort, m.id").fetchall()
     most = max((r["n"] for r in regions), default=0) or 1
     shapes = [(r, 0 if not r["n"] else max(1, round(4 * r["n"] / most))) for r in regions if r["map_path"]]
     points = [(m["id"], *map_point(m["lat"], m["lon"])) for m in memorials
               if m["lat"] is not None and m["lon"] is not None]
-    return page.render("map.html", regions=regions, shapes=shapes, memorials=memorials, width=MAP_WIDTH, height=MAP_HEIGHT,
-                       points=[p for p in points if 0 <= p[1] <= MAP_WIDTH and 0 <= p[2] <= MAP_HEIGHT])
+    return regions, shapes, memorials, [p for p in points if 0 <= p[1] <= MAP_WIDTH and 0 <= p[2] <= MAP_HEIGHT]
+
+
+@router.get("/{lang}/map")
+def memory_map(page: PageDep):
+    regions, shapes, memorials, points = map_data(page.db)
+    return page.render("map.html", regions=regions, shapes=shapes, memorials=memorials, points=points,
+                       width=MAP_WIDTH, height=MAP_HEIGHT)
 
 
 @router.get("/{lang}/stories")
 def stories(page: PageDep, p: str = "1"):
     number = max(1, to_int(p) or 1)
-    source = (" FROM messages m JOIN people p ON p.id = m.person_id"
-              " WHERE m.status = 'published' AND p.verification = 'published'")
-    total = page.db.execute("SELECT count(*)" + source).fetchone()[0]
-    rows = page.db.execute("SELECT m.*, p.name" + source + " ORDER BY m.id DESC LIMIT ? OFFSET ?",
+    total = page.db.execute("SELECT count(*)" + STORIES).fetchone()[0]
+    rows = page.db.execute("SELECT m.*, p.name" + STORIES + " ORDER BY m.id DESC LIMIT ? OFFSET ?",
                            (STORIES_PER_PAGE, (number - 1) * STORIES_PER_PAGE)).fetchall()
     return page.render("stories.html", messages=rows, page_number=number, pages=max(1, -(-total // STORIES_PER_PAGE)),
                        base_query="")

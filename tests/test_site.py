@@ -162,6 +162,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
 
 
 def test_documents_need_type_rights_and_publication(admin, client, settings):
+    seeded = set(settings.documents_dir.iterdir())
     person = admin.person()
     admin.publish(person)
     path = f"/people/{person}/documents"
@@ -176,7 +177,7 @@ def test_documents_need_type_rights_and_publication(admin, client, settings):
     r = client.get("/ru/document/1")
     assert r.content == PNG and r.headers["content-type"] == "image/png"
     admin.post(f"/people/{person}/delete")
-    assert list(settings.documents_dir.iterdir()) == []
+    assert set(settings.documents_dir.iterdir()) == seeded
 
 
 CSV = """name_ru;name_uz_latn;birth;death;category;region;status;sources
@@ -251,7 +252,7 @@ def test_calendar_and_statistics(admin, client):
 @pytest.mark.parametrize("lang", ["ru", "en", "uz", "uz-new", "uz-cyrl"])
 def test_every_page_renders_in_every_language(admin, client, lang):
     admin.publish(admin.person(bio__ru="Текст", region_id="1"))
-    for path in ("", "/people", "/person/1", "/person/1/correct", "/suggest", "/calendar", "/map", "/stories", "/stats",
+    for path in ("", "/people", "/person/1", "/person/1/correct", "/suggest", "/calendar", "/map", "/stories", "/stats", "/thanks",
                  "/about", "/privacy"):
         r = client.get(f"/{lang}{path}")
         assert r.status_code == 200, path
@@ -262,3 +263,40 @@ def test_every_page_renders_in_every_language(admin, client, lang):
 def test_root_redirects_by_language(client):
     assert client.get("/", headers={"Accept-Language": "ru-RU,ru;q=0.9"}).headers["location"] == "/ru"
     assert client.get("/", headers={"Accept-Language": "de"}).headers["location"] == "/uz"
+
+
+def test_thanks_and_flowers_for_everyone(client, admin, db):
+    assert client.post("/ru/thanks", data=MESSAGE | {"consent": ""}).status_code == 422
+    assert client.post("/ru/thanks", data=MESSAGE).status_code == 303
+    assert "Помним" not in client.get("/ru/thanks").text
+    assert "Благодарность всем" in admin.get("/messages").text
+    admin.post("/messages/1", {"action": "published", "confirmed": "1"})
+    for path in ("/ru/thanks", "/ru"):
+        assert "Помним &lt;b&gt;всегда" in client.get(path).text
+    assert "Помним" not in client.get("/ru/stories").text
+
+    assert client.post("/ru/flower").headers["location"] == "/ru?done=flower#flowers"
+    assert "done=flower_already#" in client.post("/ru/flower").headers["location"]
+    assert "Цветов: 1" in client.get("/ru").text
+
+
+def test_portrait_is_shown_with_credit_and_can_be_replaced(admin, client, settings):
+    text = client.get("/ru").text
+    assert "/ru/portrait/1" in text and "creativecommons.org/licenses/by-sa/4.0" in text
+    values = {"name.ru": "Имя", "credit": "Автор снимка", "license": "Разрешение", "source_url": "https://example.org/",
+              "active": "1"}
+    assert admin.post("/lists/portraits/1", values, files={"filename": ("a.png", b"<svg/>")}).status_code == 422
+    assert admin.post("/lists/portraits/new", values).status_code == 422  # a new one needs a file
+    assert admin.post("/lists/portraits/1", values, files={"filename": ("a.png", PNG)}).status_code == 303
+    assert client.get("/ru/portrait/1").content == PNG
+    assert [f.suffix for f in settings.documents_dir.iterdir()] == [".png"]
+    assert "Автор снимка" in client.get("/ru").text
+    admin.post("/lists/portraits/1", {k: v for k, v in values.items() if k != "active"})  # hidden, file kept
+    assert client.get("/ru/portrait/1").status_code == 404
+    assert "/portrait/" not in client.get("/ru").text
+    assert admin.post("/lists/portraits/1/delete").status_code == 422  # quotes refer to it
+
+
+def test_places_open_in_yandex_maps(admin, client):
+    admin.post("/lists/memorials/new", {"name.ru": "Место", "lat": "41.31", "lon": "69.28", "active": "1"})
+    assert "https://yandex.uz/maps/?pt=69.28,41.31&amp;z=16&amp;l=map" in client.get("/ru/map").text

@@ -65,3 +65,40 @@
 {% macro problems(errors, t) %}
 {% if errors %}<div class="notice notice--error" role="alert">{{ errors.get("form") or t("error.title") }}</div>{% endif %}
 {% endmacro %}
+
+{# Flowers on a stone ledge: up to 30 are drawn, from the centre outwards. #}
+{% macro ledge(count, laid) %}
+<svg class="ledge" viewBox="0 0 1200 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <rect class="ledge__stone" y="136" width="1200" height="34"/><path class="ledge__edge" d="M0 136.500h1200"/>
+  {% set drawn = [count, 30]|min %}
+  {% for i in range(drawn) %}
+  {% set step = ((i + 1) // 2) * (1 if i % 2 else -1) %}
+  <g{% if laid and loop.first %} class="bloom--new"{% endif %}><g transform="translate({{ 600 + step * 37 + (i * 7) % 11 }} {{ 118 - (i * 5) % 13 }}) rotate({{ (-78 - (i * 11) % 17) if i % 3 else (76 + (i * 7) % 15) }})"><use href="/static/flowers.svg?v={{ asset_version }}#carnation" x="-34" y="-85" width="68" height="170"/></g></g>
+  {% endfor %}
+</svg>
+{% endmacro %}
+
+{% macro flower_form(t, action, count, flash) %}
+<div class="lay">
+  <form method="post" action="{{ action }}" data-flower><button class="button button--main">{{ icon("flower-2") }}{{ t("flower.lay") }}</button></form>
+  <p class="lay__count">{{ t("flower.count", n=count) }}</p>
+  {% set text = {"flower": "flower.done", "flower_already": "flower.already", "flower_limit": "flower.limit"}.get(flash) %}
+  {% if text %}<p class="lay__done" role="status" tabindex="-1">{{ t(text) }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro region_map(shapes, points, t, width, height, base) %}
+<svg class="map" viewBox="0 0 {{ width }} {{ height }}" role="group" aria-label="{{ t("map.title") }}">
+{% for r, level in shapes %}<a href="/{{ t.slug }}/people?region={{ r["slug"] }}" aria-label="{{ t.content(r["name"]) }}: {{ r["n"] }}"><path class="level-{{ level }}" d="{{ r["map_path"] }}"><title>{{ t.content(r["name"]) }}: {{ r["n"] }}</title></path></a>{% endfor %}
+{% for id, x, y in points %}<a href="{{ base }}#place-{{ id }}" tabindex="-1" aria-hidden="true"><circle class="map__ring" cx="{{ x }}" cy="{{ y }}" r="9"/><circle cx="{{ x }}" cy="{{ y }}" r="7"/></a>{% endfor %}
+</svg>
+{% endmacro %}
+
+{% macro message(m, t, name="") %}
+<figure class="message">
+{% if name %}<p class="message__to"><a href="/{{ t.slug }}/person/{{ m["person_id"] }}">{{ name }}</a></p>{% endif %}
+<blockquote lang="{{ HTML_LANG[m["lang"]] }}">{% for part in m["text"].split("\n") if part.strip() %}<p>{{ part }}</p>{% endfor %}</blockquote>
+<figcaption>{{ m["author"] }}{% if m["relation"] %}, {{ m["relation"] }}{% endif %}</figcaption></figure>
+{% endmacro %}
+
+{% macro more(href, label) %}<a class="more" href="{{ href }}">{{ label }}{{ icon("arrow-right") }}</a>{% endmacro %}

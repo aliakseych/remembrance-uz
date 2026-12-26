@@ -71,7 +71,7 @@ class Guard:
         self.app = app
         self.headers = [
             (b"content-security-policy", b"default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self';"
-             b" img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"),
+             b" img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"),
             (b"x-content-type-options", b"nosniff"),
             (b"referrer-policy", b"strict-origin-when-cross-origin"),
             (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
@@ -191,11 +191,13 @@ def purge(db: sqlite3.Connection) -> None:
 
 def _purge_flowers(db: sqlite3.Connection, day: str) -> None:
     db.execute("DELETE FROM flower_salt WHERE day <> ?", (day,))
-    db.execute("DELETE FROM flower_visits WHERE NOT EXISTS (SELECT 1 FROM flower_salt)")
+    for table in ("flower_visits", "common_flower_visits"):
+        db.execute(f"DELETE FROM {table} WHERE NOT EXISTS (SELECT 1 FROM flower_salt)")
 
 
-def lay_flower(db: sqlite3.Connection, person_id: int, visitor: str) -> bool:
-    """Count one flower per visitor, person and day; False if already laid today."""
+def lay_flower(db: sqlite3.Connection, person_id: int | None, visitor: str) -> bool:
+    """Count one flower per visitor, person and day; False if already laid today.
+    Without a person the flower is for everyone."""
     day = today().isoformat()
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -205,7 +207,12 @@ def lay_flower(db: sqlite3.Connection, person_id: int, visitor: str) -> bool:
             _purge_flowers(db, day)
             db.execute("INSERT INTO flower_salt VALUES (?, ?)", (day, salt))
         digest = hmac.new(salt, visitor.encode(), hashlib.sha256).hexdigest()
-        added = db.execute("INSERT OR IGNORE INTO flower_visits VALUES (?, ?)", (person_id, digest)).rowcount
-        if added:
-            db.execute("UPDATE people SET flowers = flowers + 1 WHERE id = ?", (person_id,))
+        if person_id is None:
+            added = db.execute("INSERT OR IGNORE INTO common_flower_visits VALUES (?)", (digest,)).rowcount
+            if added:
+                db.execute("INSERT INTO common_flowers VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET n = n + 1", (day,))
+        else:
+            added = db.execute("INSERT OR IGNORE INTO flower_visits VALUES (?, ?)", (person_id, digest)).rowcount
+            if added:
+                db.execute("UPDATE people SET flowers = flowers + 1 WHERE id = ?", (person_id,))
     return bool(added)

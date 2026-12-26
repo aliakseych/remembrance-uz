@@ -1,29 +1,112 @@
 {% extends "base.html" %}
 {% block title %}{{ t("home.subtitle") }}{% endblock %}
-{% block main %}
-<h1 class="hero"{% if t.lang in ("ru", "en") %} lang="uz-Latn"{% endif %}>{{ t("home.title") }}</h1>
-<p class="lead">{{ t("home.subtitle") }}</p>
-<form class="search" action="/{{ t.slug }}/people" role="search">
-  {{ ui.icon("search") }}
-  <input type="search" name="q" aria-label="{{ t("search.label") }}" placeholder="{{ t("search.placeholder") }}" maxlength="100" autocomplete="off">
-  <button class="button button--main">{{ t("search.submit") }}</button>
-</form>
-<h2 class="hidden">{{ t("home.categories") }}</h2>
-<ul class="cards">
-{% for c in categories %}
-  <li><a class="card" href="/{{ t.slug }}/people?category={{ c["slug"] }}">{{ ui.icon(c["icon"]) }}<span>{{ ui.say(t.content(c["name"]), t) }}</span></a></li>
-{% endfor %}
-</ul>
-<ul class="ways">
-{% for path, key, icon in [("calendar", "day", "calendar"), ("map", "map", "map-pin"), ("stories", "stories", "book-heart"), ("stats", "stats", "chart-no-axes-column"), ("suggest", "suggest", "user-plus")] %}
-  <li><a href="/{{ t.slug }}/{{ path }}">{{ ui.icon(icon) }}{{ t("home." ~ key) }}</a></li>
-{% endfor %}
-</ul>
-{% if quote %}
-{% set qlang = HTML_LANG[quote["lang"]] %}
-<figure class="quote" lang="{{ qlang }}">
-  <blockquote cite="{{ quote["source_url"] }}">{{ quote["text"] }}</blockquote>
-  <figcaption>{{ quote["author"] }}{% if quote["occasion"] %}. {{ quote["occasion"] }}{% endif %}, {{ t.date(quote["date"]) }}. <a href="{{ quote["source_url"] }}" rel="noopener">{{ t("quote.source") }}</a></figcaption>
-</figure>
-{% endif %}
+{% block page %}
+<section class="hero"><div class="wrap hero__in{% if not quotes %} hero__in--plain{% endif %}">
+  <div class="hero__text">
+    <h1{% if t.lang in ("ru", "en") %} lang="uz-Latn"{% endif %}>{{ t("home.title") }}</h1>
+    <p class="hero__sub">{{ t("home.subtitle") }}</p>
+    <p class="hero__why">{{ t("home.why") }}</p>
+    <form class="search" action="/{{ t.slug }}/people" role="search">
+      {{ ui.icon("search") }}
+      <input type="search" name="q" aria-label="{{ t("search.label") }}" placeholder="{{ t("search.placeholder") }}" maxlength="100" autocomplete="off">
+      <button class="button button--main">{{ t("search.submit") }}</button>
+    </form>
+    <p class="hero__links"><a href="#flowers">{{ ui.icon("flower-2") }}{{ t("flower.lay") }}</a><a href="/{{ t.slug }}/suggest">{{ ui.icon("user-plus") }}{{ t("nav.suggest") }}</a></p>
+  </div>
+  {% if quotes %}
+  <section class="quotes" aria-label="{{ t("quote.label") }}" data-quotes>
+    <ul class="quotes__list">
+    {% for q in quotes %}
+      <li class="quote{% if loop.first %} is-on{% endif %}"><figure lang="{{ HTML_LANG[q["lang"]] }}">
+        {% if q["portrait_name"] %}<img src="/{{ t.slug }}/portrait/{{ q["portrait_id"] }}" alt="{{ t.content(q["portrait_name"]) }}" lang="{{ t.html_lang }}">{% endif %}
+        <figcaption><b>{{ q["author"] }}</b>{% if q["occasion"] %}<span>{{ q["occasion"] }}</span>{% endif %}<span lang="{{ t.html_lang }}">{{ t.date(q["date"]) }}. <a href="{{ q["source_url"] }}" rel="noopener">{{ t("quote.source") }}</a></span></figcaption>
+        <blockquote cite="{{ q["source_url"] }}">{{ q["text"] }}</blockquote>
+        {% if q["portrait_name"] %}<p class="quote__credit" lang="{{ t.html_lang }}"><a href="{{ q["portrait_url"] }}" rel="noopener">{{ t("quote.photo", credit=q["credit"]) }}</a>, {% if q["license_url"] %}<a href="{{ q["license_url"] }}" rel="license noopener">{{ q["license"] }}</a>{% else %}{{ q["license"] }}{% endif %}</p>{% endif %}
+      </figure></li>
+    {% endfor %}
+    </ul>
+    {% if quotes|length > 1 %}
+    <div class="quotes__bar" hidden>
+      <button class="quotes__toggle" type="button" data-pause="{{ t("quote.pause") }}" data-play="{{ t("quote.play") }}" aria-label="{{ t("quote.pause") }}">{{ ui.icon("pause") }}{{ ui.icon("play") }}</button>
+      {% for q in quotes %}<button class="quotes__dot" type="button" aria-label="{{ t("quote.show", n=loop.index) }}"><i></i></button>{% endfor %}
+    </div>
+    {% endif %}
+    <p class="quotes__note">{{ t("quote.note") }}</p>
+  </section>
+  {% endif %}
+</div></section>
+
+<section class="band band--deep"><div class="wrap why">
+  <div class="why__head"><h2>{{ t("home.why_title") }}</h2><p>{{ t("home.why_text") }}</p>{{ ui.more("/" ~ t.slug ~ "/about", t("nav.about")) }}</div>
+  <ul class="why__list">
+  {% for key, icon in [("condolence", "heart-handshake"), ("honour", "award"), ("thanks", "hand-heart")] %}
+    <li data-reveal>{{ ui.icon(icon) }}<div><h3>{{ t("why." ~ key) }}</h3><p>{{ t("why." ~ key ~ "_text") }}</p></div></li>
+  {% endfor %}
+  </ul>
+</div></section>
+
+{% if totals %}<section class="band"><div class="wrap">
+  <h2 class="hidden">{{ t("home.totals") }}</h2>
+  <ul class="totals">
+  {% for icon, key, n, href in totals %}
+    <li data-reveal><a href="{{ href if href[0] == "#" else "/" ~ t.slug ~ href }}">{{ ui.icon(icon) }}<b data-count>{{ n }}</b><span>{{ t(key) }}</span></a></li>
+  {% endfor %}
+  </ul>
+  <p class="note">{{ t("stats.note") }} <a href="/{{ t.slug }}/stats">{{ t("nav.stats") }}</a></p>
+</div></section>{% endif %}
+
+<section class="band band--wall"><div class="wrap">
+  <div class="band__head"><h2>{{ t("home.recent") }}</h2>{{ ui.more("/" ~ t.slug ~ "/people", t("home.all")) }}</div>
+  {% if recent %}
+  <ul class="wall" data-reveal>{% for p in recent %}<li><a href="/{{ t.slug }}/person/{{ p["id"] }}">{{ t.name(p["name"]) }} <small>{{ ui.years(p) }}</small></a></li>{% endfor %}</ul>
+  {% else %}<p class="muted">{{ t("people.empty") }}</p>{% endif %}
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="band__head"><h2>{{ t("home.categories") }}</h2></div>
+  <ul class="kinds">
+  {% for c in categories %}
+    <li><a data-reveal href="/{{ t.slug }}/people?category={{ c["slug"] }}">{{ ui.icon(c["icon"]) }}{% if c["n"] %}<span class="kinds__n">{{ c["n"] }}</span>{% endif %}<h3>{{ ui.say(t.content(c["name"]), t) }}</h3>{% if t.content(c["description"]) %}<p>{{ ui.say(t.content(c["description"]), t) }}</p>{% endif %}</a></li>
+  {% endfor %}
+  </ul>
+</div></section>
+
+<section class="band band--deep" id="flowers"><div class="wrap thanks">
+  <div class="thanks__text"><h2>{{ t("thanks.title") }}</h2><p>{{ t("thanks.text") }}</p></div>
+  <div class="thanks__act">{{ ui.flower_form(t, "/" ~ t.slug ~ "/flower", flowers, flash) }}
+  {{ ui.more("/" ~ t.slug ~ "/thanks", t("thanks.write")) }}</div>
+</div>
+{{ ui.ledge(flowers, flash == "flower") }}
+{% if thanks %}<div class="wrap messages messages--two">{% for m in thanks %}{{ ui.message(m, t) }}{% endfor %}</div>{% endif %}
+</section>
+
+<section class="band"><div class="wrap day">
+  <div class="day__date" data-reveal><p>{{ t("home.day") }}</p><b>{{ now.day }}</b><span>{{ t("months.of").split("|")[now.month - 1] }}</span>{{ ui.more("/" ~ t.slug ~ "/calendar", t("home.calendar")) }}</div>
+  <div><h2>{{ t("home.near") }}</h2>
+  {% if dates %}<ul class="rows">{% for p in dates %}{{ ui.person_row(p, t, t.day(p["day"][:2]|int, p["day"][3:]|int)) }}{% endfor %}</ul>
+  {% else %}<p class="muted">{{ t("people.empty") }}</p>{% endif %}</div>
+</div></section>
+
+<section class="band band--deep"><div class="wrap atlas">
+  <div class="atlas__text"><h2>{{ t("home.map") }}</h2><p>{{ t("map.hint") }}</p>
+  {% if memorials %}<ul class="links">{% for m in memorials[:3] %}<li>{{ ui.icon("map-pin") }}<a href="/{{ t.slug }}/map#place-{{ m["id"] }}">{{ ui.say(t.content(m["name"]), t) }}</a></li>{% endfor %}</ul>{% endif %}
+  {{ ui.more("/" ~ t.slug ~ "/map", t("home.map_open")) }}</div>
+  <div data-reveal>{{ ui.region_map(shapes, points, t, width, height, "/" ~ t.slug ~ "/map") }}</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="band__head"><h2>{{ t("home.stories") }}</h2>{{ ui.more("/" ~ t.slug ~ "/stories", t("home.stories_all")) }}</div>
+  {% if stories %}<div class="messages">{% for m in stories %}<div data-reveal>{{ ui.message(m, t, t.name(m["name"])) }}</div>{% endfor %}</div>
+  {% else %}<p class="muted">{{ t("messages.none") }}</p>{% endif %}
+</div></section>
+
+<section class="band band--deep"><div class="wrap">
+  <div class="band__head"><h2>{{ t("how.title") }}</h2></div>
+  <ol class="how">
+  {% for n, icon in [("1", "pen-line"), ("2", "badge-check"), ("3", "scroll-text")] %}
+    <li data-reveal><span class="how__n">{{ n }}{{ ui.icon(icon) }}</span><h3>{{ t("how." ~ n) }}</h3><p>{{ t("how." ~ n ~ "_text") }}</p></li>
+  {% endfor %}
+  </ol>
+  <p><a class="button button--main" href="/{{ t.slug }}/suggest">{{ ui.icon("user-plus") }}{{ t("nav.suggest") }}</a></p>
+</div></section>
 {% endblock %}

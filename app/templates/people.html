@@ -2,8 +2,9 @@
 {% set heading = t.content(category["name"]) if category else t("nav.people") %}
 {% block title %}{{ heading }}{% endblock %}
 {% block main %}
-<h1>{{ heading }}</h1>
-<form class="filters">
+<header class="head-line">{{ ui.icon(category["icon"] if category else "users") }}<div><h1>{{ heading }}</h1>
+{% if category and t.content(category["description"]) %}<p class="lead">{{ ui.say(t.content(category["description"]), t) }}</p>{% endif %}</div></header>
+<form class="filters panel">
   <div class="field field--wide"><label for="q">{{ t("search.label") }}</label><input type="search" id="q" name="q" value="{{ filters.q }}" maxlength="100" autocomplete="off"></div>
   {% for name, rows in [("category", categories), ("region", regions)] %}
   <div class="field"><label for="{{ name }}">{{ t("filter." ~ name) }}</label><select id="{{ name }}" name="{{ name }}"><option value="">{{ t("filter.any") }}</option>
@@ -12,7 +13,7 @@
   <div class="field"><label for="status">{{ t("filter.status") }}</label><select id="status" name="status"><option value="">{{ t("filter.any") }}</option>
   <option value="fallen"{% if filters.status == "fallen" %} selected{% endif %}>{{ t("status.fallen") }}</option><option value="veteran"{% if filters.status == "veteran" %} selected{% endif %}>{{ t("status.veterans") }}</option></select></div>
   <div class="field"><label for="year">{{ t("filter.year") }}</label><input id="year" name="year" value="{{ filters.year }}" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></div>
-  <div class="filters__end"><button class="button button--main">{{ t("search.submit") }}</button>{% if filters %} <a class="button" href="/{{ t.slug }}/people">{{ t("filter.reset") }}</a>{% endif %}</div>
+  <div class="filters__end"><button class="button button--main">{{ ui.icon("search") }}{{ t("search.submit") }}</button>{% if filters %} <a class="button" href="/{{ t.slug }}/people">{{ t("filter.reset") }}</a>{% endif %}</div>
 </form>
 {% if people %}
 <p class="muted">{{ t("people.found", n=total) }}</p>
@@ -20,7 +21,7 @@
 {{ ui.pager(t, page_number, pages, base_query) }}
 {% else %}
 {% set narrowed = filters.q or filters.region or filters.status or filters.year %}
-<div class="empty"><p>{{ t("people.none") if narrowed else t("people.empty") }}</p>
+<div class="empty">{{ ui.icon("flower-2") }}<p>{{ t("people.none") if narrowed else t("people.empty") }}</p>
 {% if narrowed %}<p class="muted">{{ t("people.none_hint") }}</p>{% endif %}
 <p><a class="button" href="/{{ t.slug }}/suggest">{{ t("nav.suggest") }}</a></p></div>
 {% endif %}
