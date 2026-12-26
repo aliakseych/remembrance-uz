@@ -1,0 +1,360 @@
+"""Public pages: /{uz|uz-cyrl|uz-new|ru|en}/..."""
+import calendar
+import json
+from datetime import date
+from typing import Annotated
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse
+from starlette.datastructures import FormData
+
+from . import i18n, people
+from .db import dumps
+from .i18n import Translator
+from .security import lay_flower, today
+from .web import Id, client_key, get_db, templates, text_field, to_int
+
+router = APIRouter()
+STORIES_PER_PAGE = 20
+
+# Equirectangular projection the region outlines in app/data/regions.json were drawn with.
+MAP_WIDTH, MAP_HEIGHT = 1000, 664
+
+
+def map_point(lat: float, lon: float) -> tuple[int, int]:
+    return round((lon - 55.9758) * 0.750111 * 74.52543 + 20), round((45.558719 - lat) * 74.52543 + 20)
+
+
+class Page:
+    """Everything a public handler needs: database, language and rendering."""
+
+    def __init__(self, request: Request, lang: str, db=Depends(get_db)):
+        if lang not in i18n.SLUGS:
+            raise HTTPException(404)
+        self.request, self.db = request, db
+        self.t = Translator(db, i18n.SLUGS[lang])
+
+    def render(self, template: str, status_code: int = 200, **context):
+        path = self.request.url.path.split("/", 2)
+        # A rejected message re-renders the person page under the address of the POST.
+        rest = path[2].removesuffix("/message") if len(path) > 2 else ""
+        response = templates.TemplateResponse(
+            self.request, template, {
+                "t": self.t, "rest": rest, "query": self.request.url.query,
+                "flash": self.request.query_params.get("done"), "section": template.removesuffix(".html"), **context,
+            }, status_code=status_code)
+        if self.request.cookies.get("lang") != self.t.slug:
+            response.set_cookie("lang", self.t.slug, max_age=31536000, samesite="lax", httponly=True,
+                                secure=self.request.app.state.settings.cookie_secure)
+        return response
+
+    def url(self, path: str) -> str:
+        return f"/{self.t.slug}{path}"
+
+    def allow(self, bucket: str, limit: int, seconds: int = 3600) -> bool:
+        return self.request.app.state.limiter.allow(bucket, client_key(self.request), limit, seconds)
+
+    def person(self, person_id: int):
+        row = self.db.execute(
+            "SELECT p.*, c.name AS category_name, c.slug AS category_slug, r.name AS region_name, r.slug AS region_slug"
+            " FROM people p JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
+            " WHERE p.id = ? AND p.verification = 'published'", (person_id,)).fetchone()
+        if not row:
+            raise HTTPException(404)
+        return row
+
+    def categories(self):
+        return self.db.execute("SELECT * FROM categories WHERE active ORDER BY sort, id").fetchall()
+
+    def regions(self):
+        return self.db.execute("SELECT * FROM regions ORDER BY sort, id").fetchall()
+
+
+PageDep = Annotated[Page, Depends()]
+
+
+async def read_form(request: Request) -> FormData:
+    return await request.form(max_files=0, max_fields=40)
+
+
+FormDep = Annotated[FormData, Depends(read_form)]
+
+
+@router.get("/")
+def root(request: Request):
+    slug = i18n.preferred_slug(request.cookies.get("lang"), request.headers.get("accept-language", ""))
+    return RedirectResponse(f"/{slug}", 302, {"Vary": "Accept-Language, Cookie", "Cache-Control": "no-cache"})
+
+
+def quote_of_the_day(page: Page):
+    """Uzbek quotes are shown exactly as published, in either script, never converted."""
+    lang = page.t.lang
+    rows = page.db.execute("SELECT * FROM quotes WHERE active AND lang = ? ORDER BY id", (lang,)).fetchall()
+    if not rows and lang in i18n.UZBEK:
+        rows = page.db.execute("SELECT * FROM quotes WHERE active AND lang = 'uz_latn' ORDER BY id").fetchall()
+    return rows[today().toordinal() % len(rows)] if rows else None
+
+
+@router.get("/{lang}")
+def home(page: PageDep):
+    return page.render("home.html", categories=page.categories(), quote=quote_of_the_day(page))
+
+
+@router.get("/{lang}/people")
+def people_list(page: PageDep, q: str = "", category: str = "", region: str = "", status: str = "",
+                year: str = "", p: str = "1"):
+    q = q.strip()[:100]
+    categories, regions = page.categories(), page.regions()
+    chosen = {name: next((r for r in rows if r["slug"] == slug), None)
+              for name, rows, slug in (("category", categories, category), ("region", regions, region))}
+    status = status if status in people.STATUSES else ""
+    year = year if to_int(year) else ""
+    number = max(1, to_int(p) or 1)
+    rows, total = people.query(
+        page.db, q=q, category=chosen["category"] and chosen["category"]["id"],
+        region=chosen["region"] and chosen["region"]["id"], status=status, year=year, page=number)
+    filters = {k: v for k, v in (("q", q), ("category", category if chosen["category"] else ""),
+                                 ("region", region if chosen["region"] else ""), ("status", status),
+                                 ("year", year)) if v}
+    return page.render("people.html", people=rows, total=total, page_number=number,
+                       pages=max(1, -(-total // people.PAGE_SIZE)), filters=filters, base_query=urlencode(filters),
+                       categories=categories, regions=regions, category=chosen["category"])
+
+
+@router.get("/{lang}/person/{person_id}")
+def person(page: PageDep, person_id: Id):
+    return render_person(page, page.person(person_id))
+
+
+def render_person(page: Page, row, errors=None, values=None):
+    db, pid = page.db, row["id"]
+    history = [
+        {"date": h["created_at"][:10], "action": h["action"], "note": h["note"],
+         "fields": ", ".join(page.t("field." + f) for f in json.loads(h["fields"]) if not f.startswith("legal"))}
+        for h in db.execute("SELECT * FROM history WHERE person_id = ? AND public ORDER BY id DESC", (pid,))]
+    return page.render(
+        "person.html", 422 if errors else 200, p=row, sources=json.loads(row["sources"]),
+        medals=db.execute("SELECT m.name FROM medals m JOIN person_medals x ON x.medal_id = m.id"
+                          " WHERE x.person_id = ? ORDER BY m.sort", (pid,)).fetchall(),
+        memorials=db.execute("SELECT m.* FROM memorials m JOIN person_memorials x ON x.memorial_id = m.id"
+                             " WHERE x.person_id = ? AND m.active ORDER BY m.id", (pid,)).fetchall(),
+        documents=db.execute("SELECT * FROM documents WHERE person_id = ? AND published ORDER BY id", (pid,)).fetchall(),
+        messages=db.execute("SELECT * FROM messages WHERE person_id = ? AND status = 'published'"
+                            " ORDER BY id DESC LIMIT 200", (pid,)).fetchall(),
+        history=[h for h in history if h["action"] != "updated" or h["fields"]],
+        errors=errors or {}, values=values or {})
+
+
+@router.post("/{lang}/person/{person_id}/flower")
+def flower(page: PageDep, person_id: Id):
+    page.person(person_id)
+    if not page.allow("flower", 60):
+        done = "flower_limit"
+    else:
+        visitor = client_key(page.request) + "\n" + page.request.headers.get("user-agent", "")
+        done = "flower" if lay_flower(page.db, person_id, visitor) else "flower_already"
+    return RedirectResponse(page.url(f"/person/{person_id}?done={done}#flowers"), 303)
+
+
+@router.get("/{lang}/document/{document_id}")
+def document(page: PageDep, document_id: Id):
+    row = page.db.execute("SELECT d.* FROM documents d JOIN people p ON p.id = d.person_id WHERE d.id = ?"
+                          " AND d.published AND p.verification = 'published'", (document_id,)).fetchone()
+    if not row:
+        raise HTTPException(404)
+    return document_response(page.request, row)
+
+
+def document_response(request: Request, row):
+    return FileResponse(request.app.state.settings.documents_dir / row["filename"], media_type=row["mime"],
+                        filename=row["filename"], content_disposition_type="inline")
+
+
+def check_lengths(t: Translator, values: dict, limits: dict, required: tuple) -> dict:
+    errors = {f: t("error.required") for f in required if not values[f]}
+    errors |= {f: t("error.long", n=n) for f, n in limits.items() if len(values[f]) > n}
+    return errors
+
+
+@router.post("/{lang}/person/{person_id}/message")
+def message(page: PageDep, person_id: Id, form: FormDep):
+    row = page.person(person_id)
+    values = {f: text_field(form, f) for f in ("author", "relation", "text")}
+    errors = check_lengths(page.t, values, {"author": 100, "relation": 100, "text": 3000}, ("author", "text"))
+    if not form.get("consent"):
+        errors["consent"] = page.t("error.consent")
+    trapped = bool(form.get("website"))
+    if not errors and not trapped and not page.allow("message", 5):
+        errors["form"] = page.t("error.limit")
+    if errors:
+        return render_person(page, row, errors, values)
+    if not trapped:
+        with page.db as db:
+            db.execute("INSERT INTO messages (person_id, author, relation, text, lang, consent_text)"
+                       " VALUES (?,?,?,?,?,?)",
+                       (person_id, *values.values(), page.t.lang, page.t("messages.consent")))
+    return RedirectResponse(page.url(f"/person/{person_id}?done=message#messages"), 303)
+
+
+SUGGEST_LIMITS = {"name": 200, "birth": 10, "death": 10, "rank": 300, "cause": 1000, "story": 6000, "sources": 2000,
+                  "submitter": 100, "contact": 200, "relation": 200}
+
+
+@router.get("/{lang}/suggest")
+def suggest_form(page: PageDep):
+    return render_suggest(page)
+
+
+def render_suggest(page: Page, errors=None, values=None):
+    return page.render("suggest.html", 422 if errors else 200, categories=page.categories(), regions=page.regions(),
+                       options=lambda rows: [(r["id"], page.t.content(r["name"]).text) for r in rows],
+                       errors=errors or {}, values=values or {})
+
+
+@router.post("/{lang}/suggest")
+def suggest(page: PageDep, form: FormDep):
+    t = page.t
+    values = {f: text_field(form, f) for f in (*SUGGEST_LIMITS, "category", "region", "status")}
+    errors = check_lengths(t, values, SUGGEST_LIMITS, ("name", "sources", "submitter", "contact", "relation"))
+    dates = {}
+    for f in ("birth", "death"):
+        try:
+            dates[f] = people.parse_date(values[f])
+        except ValueError:
+            errors[f] = t("error.date")
+    if len(dates) == 2 and not people.dates_in_order(dates["birth"], dates["death"]):
+        errors["death"] = t("error.order")
+    category = to_int(values["category"])
+    if category not in [c["id"] for c in page.categories()]:
+        errors["category"] = t("error.choice")
+    region = to_int(values["region"])
+    if values["region"] and region not in [r["id"] for r in page.regions()]:
+        errors["region"] = t("error.choice")
+    if values["status"] not in people.STATUSES:
+        errors["status"] = t("error.choice")
+    payload = {f: values[f] for f in ("name", "status", "rank", "cause", "story", "sources")} | dates | {
+        "category_id": category, "region_id": region}
+    return accept_suggestion(page, form, "person", None, payload, values, errors, t("form.consent"),
+                             lambda: render_suggest(page, errors, values), "/suggest?done=suggest")
+
+
+@router.get("/{lang}/person/{person_id}/correct")
+def correct_form(page: PageDep, person_id: Id):
+    return render_correct(page, page.person(person_id))
+
+
+def render_correct(page: Page, row, errors=None, values=None):
+    return page.render("correct.html", 422 if errors else 200, p=row, errors=errors or {}, values=values or {})
+
+
+@router.post("/{lang}/person/{person_id}/correct")
+def correct(page: PageDep, person_id: Id, form: FormDep):
+    row, t = page.person(person_id), page.t
+    limits = {"text": 6000, "sources": 2000, "submitter": 100, "contact": 200, "relation": 200}
+    values = {f: text_field(form, f) for f in (*limits, "kind")}
+    errors = check_lengths(t, values, limits, ("text", "submitter", "contact", "relation"))
+    if values["kind"] not in ("correction", "removal"):
+        errors["kind"] = t("error.choice")
+    payload = {"text": values["text"], "sources": values["sources"]}
+    return accept_suggestion(page, form, values["kind"], person_id, payload, values, errors, t("correct.consent"),
+                             lambda: render_correct(page, row, errors, values),
+                             f"/person/{person_id}/correct?done=suggest")
+
+
+def accept_suggestion(page, form, kind, person_id, payload, values, errors, consent_text, show_errors, success):
+    if not form.get("consent"):
+        errors["consent"] = page.t("error.consent")
+    trapped = bool(form.get("website"))
+    if not errors and not trapped and not page.allow("suggest", 5):
+        errors["form"] = page.t("error.limit")
+    if errors:
+        return show_errors()
+    if not trapped:
+        with page.db as db:
+            db.execute(
+                "INSERT INTO suggestions (kind, person_id, payload, lang, submitter, contact, relation, consent_text)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (kind, person_id, dumps(payload), page.t.lang, values["submitter"], values["contact"],
+                 values["relation"], consent_text))
+    return RedirectResponse(page.url(success), 303)
+
+
+@router.get("/{lang}/calendar")
+def on_this_day(page: PageDep, month: str = "", day: str = ""):
+    now = today()
+    m, d = to_int(month) or now.month, to_int(day) or (now.day if not month else 1)
+    # A leap year, so that 29 February exists.
+    if not 1 <= m <= 12 or not 1 <= d <= calendar.monthrange(2024, m)[1]:
+        raise HTTPException(404)
+    key = f"{m:02}-{d:02}"
+    rows = page.db.execute(
+        "SELECT p.*, c.name AS category_name, r.name AS region_name, substr(p.death, 6) = :key AS died FROM people p"
+        " JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
+        " WHERE p.verification = 'published' AND (substr(p.death, 6) = :key OR substr(p.birth, 6) = :key)"
+        " ORDER BY died DESC, p.death", {"key": key}).fetchall()
+    marked = {int(r[0]) for r in page.db.execute(
+        "SELECT substr(death, 9) FROM people WHERE verification = 'published' AND length(death) = 10"
+        " AND substr(death, 6, 2) = :m UNION SELECT substr(birth, 9) FROM people WHERE verification = 'published'"
+        " AND length(birth) = 10 AND substr(birth, 6, 2) = :m", {"m": f"{m:02}"})}
+    # The grid uses the current year's weekdays.
+    first = date(now.year, m, 1).weekday()
+    return page.render("calendar.html", people=rows, month=m, day=d, first=first, marked=marked, now=now,
+                       days=29 if m == 2 else calendar.monthrange(now.year, m)[1])
+
+
+@router.get("/{lang}/map")
+def memory_map(page: PageDep):
+    regions = page.db.execute(
+        "SELECT r.*, (SELECT count(*) FROM people p WHERE p.region_id = r.id AND p.verification = 'published') AS n"
+        " FROM regions r ORDER BY r.sort, r.id").fetchall()
+    memorials = page.db.execute(
+        "SELECT m.*, r.name AS region_name FROM memorials m LEFT JOIN regions r ON r.id = m.region_id"
+        " WHERE m.active ORDER BY r.sort, m.id").fetchall()
+    most = max((r["n"] for r in regions), default=0) or 1
+    shapes = [(r, 0 if not r["n"] else max(1, round(4 * r["n"] / most))) for r in regions if r["map_path"]]
+    points = [(m["id"], *map_point(m["lat"], m["lon"])) for m in memorials
+              if m["lat"] is not None and m["lon"] is not None]
+    return page.render("map.html", regions=regions, shapes=shapes, memorials=memorials, width=MAP_WIDTH, height=MAP_HEIGHT,
+                       points=[p for p in points if 0 <= p[1] <= MAP_WIDTH and 0 <= p[2] <= MAP_HEIGHT])
+
+
+@router.get("/{lang}/stories")
+def stories(page: PageDep, p: str = "1"):
+    number = max(1, to_int(p) or 1)
+    source = (" FROM messages m JOIN people p ON p.id = m.person_id"
+              " WHERE m.status = 'published' AND p.verification = 'published'")
+    total = page.db.execute("SELECT count(*)" + source).fetchone()[0]
+    rows = page.db.execute("SELECT m.*, p.name" + source + " ORDER BY m.id DESC LIMIT ? OFFSET ?",
+                           (STORIES_PER_PAGE, (number - 1) * STORIES_PER_PAGE)).fetchall()
+    return page.render("stories.html", messages=rows, page_number=number, pages=max(1, -(-total // STORIES_PER_PAGE)),
+                       base_query="")
+
+
+@router.get("/{lang}/stats")
+def stats(page: PageDep):
+    def grouped(table, column):
+        return page.db.execute(
+            f"SELECT g.name, g.slug, count(p.id) AS n FROM {table} g"
+            f" LEFT JOIN people p ON p.{column} = g.id AND p.verification = 'published'"
+            " GROUP BY g.id ORDER BY n DESC, g.sort", ()).fetchall()
+
+    years = page.db.execute("SELECT substr(death, 1, 4) AS year, count(*) AS n FROM people"
+                            " WHERE verification = 'published' AND death IS NOT NULL GROUP BY year ORDER BY year").fetchall()
+    total, no_region, no_year = page.db.execute(
+        "SELECT count(*), coalesce(sum(region_id IS NULL), 0), coalesce(sum(death IS NULL), 0) FROM people"
+        " WHERE verification = 'published'").fetchone()
+    statuses = dict(page.db.execute("SELECT status, count(*) FROM people WHERE verification = 'published' GROUP BY status").fetchall())
+    return page.render("stats.html", by_category=grouped("categories", "category_id"),
+                       by_region=grouped("regions", "region_id"), years=years, total=total, no_region=no_region,
+                       no_year=no_year, statuses=statuses)
+
+
+@router.get("/{lang}/about")
+def about(page: PageDep):
+    return page.render("text.html", key="about")
+
+
+@router.get("/{lang}/privacy")
+def privacy(page: PageDep):
+    return page.render("text.html", key="privacy")

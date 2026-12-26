@@ -1,0 +1,5 @@
+{% extends "admin/base.html" %}
+{% block title %}Не всё готово{% endblock %}
+{% block main %}<h1>Эти записи не изменены</h1><p class="muted">Остальные выбранные записи обработаны.</p>
+{% for id, name, problems in failed %}<div class="box"><p><a href="/admin/people/{{ id }}">{{ name }}</a></p><ul class="errors">{% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endfor %}
+<p><a class="button" href="/admin/people">К списку</a></p>{% endblock %}

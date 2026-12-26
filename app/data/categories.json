@@ -1,0 +1,90 @@
+[
+ {
+  "slug": "ww2",
+  "icon": "landmark",
+  "sensitive": 0,
+  "name": {
+   "ru": "Вторая мировая война",
+   "uz_latn": "Ikkinchi jahon urushi",
+   "uz_cyrl": "Иккинчи жаҳон уруши",
+   "en": "Second World War"
+  }
+ },
+ {
+  "slug": "law-enforcement",
+  "icon": "shield",
+  "sensitive": 0,
+  "name": {
+   "ru": "Правоохранительные органы",
+   "uz_latn": "Huquqni muhofaza qilish organlari",
+   "uz_cyrl": "Ҳуқуқни муҳофаза қилиш органлари",
+   "en": "Law enforcement"
+  }
+ },
+ {
+  "slug": "military",
+  "icon": "flag",
+  "sensitive": 0,
+  "name": {
+   "ru": "Военнослужащие",
+   "uz_latn": "Harbiy xizmatchilar",
+   "uz_cyrl": "Ҳарбий хизматчилар",
+   "en": "Servicemen and servicewomen"
+  }
+ },
+ {
+  "slug": "rescuers",
+  "icon": "flame",
+  "sensitive": 0,
+  "name": {
+   "ru": "Пожарные и спасатели",
+   "uz_latn": "Oʻt oʻchiruvchilar va qutqaruvchilar",
+   "uz_cyrl": "Ўт ўчирувчилар ва қутқарувчилар",
+   "en": "Firefighters and rescuers"
+  }
+ },
+ {
+  "slug": "medics",
+  "icon": "heart-pulse",
+  "sensitive": 1,
+  "name": {
+   "ru": "Медицинские работники",
+   "uz_latn": "Tibbiyot xodimlari",
+   "uz_cyrl": "Тиббиёт ходимлари",
+   "en": "Medical workers"
+  }
+ },
+ {
+  "slug": "jadids",
+  "icon": "book-open",
+  "sensitive": 1,
+  "name": {
+   "ru": "Джадиды и просветители",
+   "uz_latn": "Jadidlar va maʼrifatparvarlar",
+   "uz_cyrl": "Жадидлар ва маърифатпарварлар",
+   "en": "Jadids and enlighteners"
+  }
+ },
+ {
+  "slug": "repressed",
+  "icon": "flower-2",
+  "sensitive": 1,
+  "name": {
+   "ru": "Жертвы репрессий",
+   "uz_latn": "Qatagʻon qurbonlari",
+   "uz_cyrl": "Қатағон қурбонлари",
+   "en": "Victims of repression"
+  }
+ },
+ {
+  "slug": "afghanistan-chernobyl",
+  "icon": "ribbon",
+  "sensitive": 0,
+  "name": {
+   "ru": "Афганистан и Чернобыль",
+   "uz_latn": "Afgʻoniston va Chernobil",
+   "uz_cyrl": "Афғонистон ва Чернобиль",
+   "en": "Afghanistan and Chernobyl"
+  }
+ }
+]

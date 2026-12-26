@@ -1,0 +1,19 @@
+{% extends "admin/base.html" %}
+{% block title %}Люди{% endblock %}
+{% block main %}
+<div class="head"><h1>Люди</h1><a class="button" href="/admin/import">Импорт CSV</a><a class="button button--main" href="/admin/people/new">Добавить</a></div>
+<form class="inline">
+<div class="field"><label for="q">Имя</label><input id="q" type="search" name="q" value="{{ q }}"></div>
+{{ f.select("verification", "Состояние", VERIFICATION_LABELS.items(), verification, "Все") }}
+{{ f.row_select("category", "Категория", categories, category, "Все") }}
+<button class="button">Показать</button></form>
+<form method="post" action="/admin/people/bulk">{{ f.csrf(csrf) }}
+<p class="muted">Найдено: {{ total }}</p>
+<div class="scroll"><table><thead><tr><th><input type="checkbox" data-check-all aria-label="Выбрать все на странице"></th><th>Имя</th><th>Годы</th><th>Категория</th><th>Состояние</th></tr></thead><tbody>
+{% for p in people %}<tr><td><input type="checkbox" name="id" value="{{ p["id"] }}" aria-label="Выбрать"></td><td><a href="/admin/people/{{ p["id"] }}">{{ p["name"]|ru_name }}</a></td><td>{{ (p["birth"] or "?")[:4] }} – {{ (p["death"] or "?")[:4] }}</td><td>{{ p["category_name"]|ru_name }}</td><td>{{ VERIFICATION_LABELS[p["verification"]] }}</td></tr>
+{% else %}<tr><td></td><td colspan="4">Записей нет.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if people %}<p class="group">С выбранными:</p><div class="actions">{{ f.confirm() }}<button class="button" name="state" value="verified" formnovalidate>Отметить проверенными</button><button class="button" name="state" value="published">Опубликовать</button><button class="button" name="state" value="draft" formnovalidate>Вернуть в черновики</button></div>{% endif %}
+</form>
+{{ f.pager(page_number, pages, base_query) }}
+{% endblock %}

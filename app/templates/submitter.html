@@ -1,0 +1,6 @@
+  <fieldset><legend>{{ t("suggest.you") }}</legend>
+  <p class="muted">{{ t("suggest.you_hint") }}</p>
+  {{ ui.input("submitter", t("form.submitter"), t, values, errors, required=True, autocomplete="name", max=100) }}
+  {{ ui.input("contact", t("form.contact"), t, values, errors, required=True) }}
+  {{ ui.input("relation", t("form.relation"), t, values, errors, hint=t("form.relation_hint"), required=True) }}
+  </fieldset>

@@ -1,0 +1,101 @@
+[
+ {
+  "slug": "hero-of-uzbekistan",
+  "name": {
+   "ru": "Герой Узбекистана",
+   "uz_latn": "Oʻzbekiston Qahramoni",
+   "uz_cyrl": "Ўзбекистон Қаҳрамони",
+   "en": "Hero of Uzbekistan"
+  }
+ },
+ {
+  "slug": "mardlik",
+  "name": {
+   "ru": "Орден «Мардлик»",
+   "uz_latn": "“Mardlik” ordeni",
+   "uz_cyrl": "«Мардлик» ордени",
+   "en": "Order of Mardlik (Valour)"
+  }
+ },
+ {
+  "slug": "shon-sharaf",
+  "name": {
+   "ru": "Орден «Шон-шараф»",
+   "uz_latn": "“Shon-sharaf” ordeni",
+   "uz_cyrl": "«Шон-шараф» ордени",
+   "en": "Order of Shon-Sharaf (Glory)"
+  }
+ },
+ {
+  "slug": "jasorat",
+  "name": {
+   "ru": "Медаль «Жасорат»",
+   "uz_latn": "“Jasorat” medali",
+   "uz_cyrl": "«Жасорат» медали",
+   "en": "Jasorat (Courage) Medal"
+  }
+ },
+ {
+  "slug": "hero-of-ussr",
+  "name": {
+   "ru": "Герой Советского Союза",
+   "uz_latn": "Sovet Ittifoqi Qahramoni",
+   "uz_cyrl": "Совет Иттифоқи Қаҳрамони",
+   "en": "Hero of the Soviet Union"
+  }
+ },
+ {
+  "slug": "red-banner",
+  "name": {
+   "ru": "Орден Красного Знамени",
+   "uz_latn": "Qizil Bayroq ordeni",
+   "uz_cyrl": "Қизил Байроқ ордени",
+   "en": "Order of the Red Banner"
+  }
+ },
+ {
+  "slug": "red-star",
+  "name": {
+   "ru": "Орден Красной Звезды",
+   "uz_latn": "Qizil Yulduz ordeni",
+   "uz_cyrl": "Қизил Юлдуз ордени",
+   "en": "Order of the Red Star"
+  }
+ },
+ {
+  "slug": "patriotic-war",
+  "name": {
+   "ru": "Орден Отечественной войны",
+   "uz_latn": "Ulugʻ Vatan urushi ordeni",
+   "uz_cyrl": "Улуғ Ватан уруши ордени",
+   "en": "Order of the Patriotic War"
+  }
+ },
+ {
+  "slug": "glory-ussr",
+  "name": {
+   "ru": "Орден Славы",
+   "uz_latn": "Shuhrat ordeni (SSSR)",
+   "uz_cyrl": "Шуҳрат ордени (СССР)",
+   "en": "Order of Glory (USSR)"
+  }
+ },
+ {
+  "slug": "for-courage-ussr",
+  "name": {
+   "ru": "Медаль «За отвагу»",
+   "uz_latn": "“Jasurlik uchun” medali (SSSR)",
+   "uz_cyrl": "«Жасурлик учун» медали (СССР)",
+   "en": "Medal for Courage (USSR)"
+  }
+ },
+ {
+  "slug": "battle-merit-ussr",
+  "name": {
+   "ru": "Медаль «За боевые заслуги»",
+   "uz_latn": "“Jangovar xizmatlari uchun” medali (SSSR)",
+   "uz_cyrl": "«Жанговар хизматлари учун» медали (СССР)",
+   "en": "Medal for Battle Merit (USSR)"
+  }
+ }
+]

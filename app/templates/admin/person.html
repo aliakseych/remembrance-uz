@@ -1,0 +1,64 @@
+{% extends "admin/base.html" %}
+{% set title = p["name"]|ru_name or "Новый человек" %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<div class="head"><h1>{{ title }}</h1>{% if p["id"] %}<span class="tag">{{ VERIFICATION_LABELS[p["verification"]] }}</span>{% if p["verification"] == "published" %}<a class="button" href="/ru/person/{{ p["id"] }}">Открыть на сайте</a>{% endif %}{% endif %}</div>
+{{ f.errors(errors) }}
+{% if p["id"] %}
+<div class="box">
+{% if problems %}<p>Чтобы проверить и опубликовать запись:</p><ul class="errors">{% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul><br>{% endif %}
+<form method="post" action="/admin/people/{{ p["id"] }}/state" class="actions">{{ f.csrf(csrf) }}
+{% if p["verification"] != "published" %}{{ f.confirm() }}{% endif %}
+{% if p["verification"] == "published" %}<button class="button button--danger" name="state" value="draft">Снять с публикации</button>
+{% else %}{% if p["verification"] == "draft" %}<button class="button" name="state" value="verified" formnovalidate>Отметить проверенным</button>{% else %}<button class="button" name="state" value="draft" formnovalidate>Вернуть в черновики</button>{% endif %}
+<button class="button button--main" name="state" value="published">Опубликовать</button>{% endif %}</form>
+</div>
+{% endif %}
+<form method="post" action="/admin/people/{{ p["id"] or "new" }}">{{ f.csrf(csrf) }}
+<fieldset><legend>Человек</legend>
+{{ f.localized("name", "Имя", p["name"], hint="Достаточно одного языка: остальные написания получатся автоматически и показаны серым после сохранения. Заполните поле, если написание неверно.") }}
+<div class="cols">
+{{ f.input("birth", "Дата рождения", p["birth"], "1943, 05.1943 или 09.05.1943") }}
+{{ f.input("death", "Дата смерти", p["death"], "1943, 05.1943 или 09.05.1943") }}
+{{ f.select("status", "Статус", [("fallen", "Погиб(ла) или умер(ла)"), ("veteran", "Ветеран, вернулся живым")], p["status"]) }}
+{{ f.row_select("category_id", "Категория", categories, p["category_id"], "Выберите") }}
+{{ f.row_select("region_id", "Регион", regions, p["region_id"], "Не указан") }}
+</div>
+{{ f.localized("rank", "Звание или должность", p["rank"]) }}
+{{ f.localized("unit", "Место службы или работы", p["unit"], hint="Для военных и силовых структур указывайте только то, что уже опубликовано официально: без дислокации, операций и вооружения.") }}
+{{ f.checks("medals", "Награды", all_medals, medals) }}
+</fieldset>
+<fieldset><legend>Рассказ</legend>
+{{ f.localized("cause", "Обстоятельства гибели", p["cause"], True, "Особые персональные данные: для публикации нужно правовое основание.") }}
+{{ f.localized("bio", "Биография", p["bio"], True, "Без адресов, телефонов и данных других людей.") }}
+{{ f.checks("memorials", "Места памяти", all_memorials, memorials) }}
+</fieldset>
+<fieldset><legend>Проверка</legend>
+{{ f.area("sources", "Источники", p["sources_text"], "По одному в строке: название | https://адрес. Адрес можно не указывать.") }}
+<div class="cols">
+{{ f.select("legal_basis", "Правовое основание публикации", LEGAL_BASIS_LABELS.items(), p["legal_basis"]) }}
+{{ f.input("legal_note", "Пояснение к основанию", p["legal_note"], "Кто и когда дал согласие или где опубликовано. На сайте не показывается.") }}
+</div>
+{% if p["id"] %}{{ f.input("note", "Что изменено и почему", note, "Для опубликованной записи пояснение увидят все в истории записи.") }}{% endif %}
+{% if p["verification"] == "published" %}{{ f.confirm() }}{% endif %}
+</fieldset>
+<button class="button button--main">Сохранить</button>
+</form>
+
+{% if p["id"] %}
+<section id="documents"><h2>Документы</h2>
+{% for d in documents %}<div class="box"><p><a href="/admin/documents/{{ d["id"] }}">{{ d["title"]|ru_name }}</a>{% if d["published"] %} <span class="tag">Опубликован</span>{% endif %}<br><span class="muted">{{ d["rights_note"] }}</span></p>
+<form method="post" action="/admin/documents/{{ d["id"] }}" class="actions">{{ f.csrf(csrf) }}{% if d["published"] %}<button class="button" name="action" value="hide">Скрыть</button>{% else %}{{ f.confirm() }}<button class="button" name="action" value="publish">Опубликовать</button>{% endif %}<button class="button button--danger" name="action" value="delete" formnovalidate data-confirm="Удалить документ без возможности восстановления?">Удалить</button></form></div>{% endfor %}
+<form method="post" action="/admin/people/{{ p["id"] }}/documents" enctype="multipart/form-data" class="box">{{ f.csrf(csrf) }}
+{{ f.localized("title", "Название документа", "{}") }}
+{{ f.input("rights_note", "На каком праве публикуется", "", "Например: семейный архив, согласие от 01.02.2026. Показывается на сайте.") }}
+{{ f.input("file", "Скан: JPEG, PNG, WebP или PDF до 10 МБ", "", "Закройте номера документов, адреса и данные других людей. Фотографии людей не загружайте. Файл публикуется как есть, вместе с метаданными.", "file") }}
+<button class="button">Добавить документ</button></form></section>
+
+<section id="history"><h2>История</h2><p class="muted">Если в старых значениях или в пояснении остались сведения, которые нужно удалить, сотрите их здесь.</p><div class="scroll"><table><thead><tr><th>Когда (UTC)</th><th>Действие</th><th>Что изменилось</th><th>На сайте</th><th></th></tr></thead><tbody>
+{% for h in history %}<tr><td>{{ h["created_at"] }}</td><td>{{ ACTION_LABELS.get(h["action"], h["action"]) }}</td><td>{% for name, change in (h["fields"]|fromjson).items() %}<b>{{ FIELD_LABELS[name] }}</b>: {% if change %}{{ change[0] if change[0] is not none else "пусто" }} → {{ change[1] if change[1] is not none else "пусто" }}{% else %}стёрто{% endif %}<br>{% endfor %}{{ h["note"] }}</td><td>{{ "Да" if h["public"] else "Нет" }}</td><td>{% if h["note"] or (h["fields"]|fromjson).values()|select|list %}<form method="post" action="/admin/history/{{ h["id"] }}/erase">{{ f.csrf(csrf) }}<button class="button button--danger" data-confirm="Стереть старые и новые значения и пояснение без возможности восстановления?">Стереть</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>
+
+<section><h2>Удаление</h2><form method="post" action="/admin/people/{{ p["id"] }}/delete">{{ f.csrf(csrf) }}<p><label class="check"><input type="checkbox" name="suggestions" value="1" checked><span>Удалить и связанные заявки: в них остаются имя, рассказ и контакт отправителя</span></label></p><button class="button button--danger" data-confirm="Удалить запись, сообщения, документы и историю без возможности восстановления?">Удалить запись полностью</button></form></section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,223 @@
+"""Reading and changing people records. Every change goes through save() or
+set_verification(), which keep the search key and the correction history right."""
+import json
+import re
+import sqlite3
+from datetime import date
+
+from .db import dumps
+from .translit import UZBEK, fold, has_cyrillic, person_name, search_key
+
+LOCALIZED = ("name", "rank", "unit", "cause", "bio")
+PLAIN = ("birth", "death", "status", "category_id", "region_id", "sources", "legal_basis", "legal_note")
+FIELDS = LOCALIZED + PLAIN
+STATUSES = ("fallen", "veteran")
+VERIFICATION = ("draft", "verified", "published")
+LEGAL_BASES = ("", "heirs_consent", "own_consent", "official_publication")
+PAGE_SIZE = 24
+
+
+def parse_date(value: str) -> str | None:
+    """Accept YYYY, YYYY-MM, YYYY-MM-DD and DD.MM.YYYY, MM.YYYY; raise ValueError otherwise."""
+    value = value.strip()
+    if not value:
+        return None
+    if "." in value:
+        value = "-".join(reversed(value.split(".")))
+    if not re.fullmatch(r"\d{4}(-\d{2}(-\d{2})?)?", value, re.ASCII):
+        raise ValueError(value)
+    year, month, day = (list(map(int, value.split("-"))) + [1, 1])[:3]
+    if date(year, month, day) > date.today() or year < 1800:
+        raise ValueError(value)
+    return value
+
+
+def dates_in_order(birth: str | None, death: str | None) -> bool:
+    """Compare only the precision both dates share."""
+    if not birth or not death:
+        return True
+    size = min(len(birth), len(death))
+    return birth[:size] <= death[:size]
+
+
+def parse_sources(text: str) -> list[dict]:
+    """One source per line: 'title | https://...', a bare title or a bare address."""
+    sources = []
+    for line in text.splitlines():
+        title, _, url = (part.strip() for part in line.rpartition("|"))
+        if not title:
+            title, url = url, ""
+        if title.startswith(("http://", "https://")) and not url:
+            url = title
+        if url and not re.match(r"https?://[^\s/]+", url):
+            raise ValueError(url)
+        if title:
+            sources.append({"title": title, "url": url})
+    return sources
+
+
+def format_sources(stored: str) -> str:
+    return "\n".join(s["title"] if s["url"] in ("", s["title"]) else f"{s['title']} | {s['url']}"
+                     for s in json.loads(stored))
+
+
+def _links(db, table: str, column: str, person_id: int) -> list[int]:
+    return [r[0] for r in db.execute(f"SELECT {column} FROM {table} WHERE person_id = ? ORDER BY 1", (person_id,))]
+
+
+def medal_ids(db, person_id: int) -> list[int]:
+    return _links(db, "person_medals", "medal_id", person_id)
+
+
+def memorial_ids(db, person_id: int) -> list[int]:
+    return _links(db, "person_memorials", "memorial_id", person_id)
+
+
+def _set_links(db, table: str, column: str, person_id: int, ids) -> None:
+    db.execute(f"DELETE FROM {table} WHERE person_id = ?", (person_id,))
+    db.executemany(f"INSERT INTO {table} (person_id, {column}) VALUES (?, ?)", [(person_id, i) for i in set(ids)])
+
+
+def record(db, person_id: int, action: str, fields: dict | None = None, note: str = "", public: bool = False):
+    db.execute("INSERT INTO history (person_id, action, fields, note, public) VALUES (?,?,?,?,?)",
+               (person_id, action, dumps(fields or {}), note, public))
+
+
+def save(db: sqlite3.Connection, data: dict, person_id: int | None = None,
+         medals=(), memorials=(), note: str = "", action: str = "created") -> int:
+    """Insert or update. `data` has every key of FIELDS: localised ones as dicts,
+    sources as a list. New people are always drafts."""
+    row = {f: dumps(data[f]) if f in LOCALIZED or f == "sources" else data[f] for f in FIELDS}
+    row["search"] = search_key(data["name"])
+    row["sort_name"] = fold(person_name(data["name"], "uz_latn"))
+    if person_id is None:
+        cols = ", ".join(row)
+        person_id = db.execute(f"INSERT INTO people ({cols}) VALUES ({', '.join(':' + c for c in row)})", row).lastrowid
+        _set_links(db, "person_medals", "medal_id", person_id, medals)
+        _set_links(db, "person_memorials", "memorial_id", person_id, memorials)
+        record(db, person_id, action, note=note)
+        return person_id
+
+    old = db.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+    changes = {f: [old[f], row[f]] for f in FIELDS if old[f] != row[f]}
+    for field, before, after in (("medals", medal_ids(db, person_id), sorted(set(medals))),
+                                 ("memorials", memorial_ids(db, person_id), sorted(set(memorials)))):
+        if before != after:
+            changes[field] = [before, after]
+    if not changes:
+        return person_id
+    db.execute(f"UPDATE people SET {', '.join(f'{c} = :{c}' for c in row)}, updated_at = CURRENT_TIMESTAMP"
+               " WHERE id = :id", row | {"id": person_id})
+    _set_links(db, "person_medals", "medal_id", person_id, medals)
+    _set_links(db, "person_memorials", "memorial_id", person_id, memorials)
+    record(db, person_id, "updated", changes, note, public=old["verification"] == "published")
+    return person_id
+
+
+def publish_problems(db, person_id: int) -> list[str]:
+    """Why a record may not be verified or published yet (messages for the admin)."""
+    p = db.execute("SELECT p.*, c.sensitive FROM people p JOIN categories c ON c.id = p.category_id"
+                   " WHERE p.id = ?", (person_id,)).fetchone()
+    problems = []
+    if not json.loads(p["sources"]):
+        problems.append("Нужен хотя бы один источник.")
+    has_cause = any(json.loads(p["cause"]).values())
+    if (has_cause or p["sensitive"] or p["status"] == "veteran") and not (p["legal_basis"] and p["legal_note"]):
+        why = ("указана причина гибели" if has_cause else
+               "ветеран может быть жив" if p["status"] == "veteran" else
+               "категория относится к особым персональным данным")
+        problems.append(f"Нужны правовое основание и пояснение к нему: {why}.")
+    return problems
+
+
+def set_verification(db, person_id: int, state: str) -> list[str]:
+    """Move a record between draft, verified and published; returns problems, if any."""
+    old = db.execute("SELECT verification FROM people WHERE id = ?", (person_id,)).fetchone()[0]
+    if state == old:
+        return []
+    if state != "draft" and (problems := publish_problems(db, person_id)):
+        return problems
+    db.execute("UPDATE people SET verification = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (state, person_id))
+    action = state if state != "draft" else "unpublished" if old == "published" else "draft"
+    record(db, person_id, action, public=state == "published")
+    return []
+
+
+def find_duplicate(db, name: dict, birth: str | None, death: str | None) -> int | None:
+    row = db.execute("SELECT id FROM people WHERE search = ? AND birth IS ? AND death IS ?",
+                     (search_key(name), birth, death)).fetchone()
+    return row[0] if row else None
+
+
+def query(db, *, q: str = "", category: int | None = None, region: int | None = None, status: str = "",
+          year: str = "", verification: str = "published", page: int = 1) -> tuple[list[sqlite3.Row], int]:
+    """One page of people and the total number of matches."""
+    where, args = ["1"], []
+    if verification:
+        where.append("p.verification = ?")
+        args.append(verification)
+    for column, value in (("category_id", category), ("region_id", region), ("status", status)):
+        if value:
+            where.append(f"p.{column} = ?")
+            args.append(value)
+    if year:
+        where.append("substr(p.death, 1, 4) = ?")
+        args.append(year)
+    if q:
+        words = fold(q).split()
+        if not words:
+            return [], 0
+        # fold() leaves only letters and digits, so there are no LIKE wildcards to escape.
+        where += ["p.search LIKE ?"] * len(words)
+        args += [f"% {w}%" for w in words]
+    condition = " AND ".join(where)
+    total = db.execute(f"SELECT count(*) FROM people p WHERE {condition}", args).fetchone()[0]
+    rows = db.execute(
+        "SELECT p.*, c.name AS category_name, r.name AS region_name FROM people p"
+        " JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
+        f" WHERE {condition} ORDER BY p.sort_name, p.id LIMIT ? OFFSET ?",
+        (*args, PAGE_SIZE, (page - 1) * PAGE_SIZE)).fetchall()
+    return rows, total
+
+
+def display_name(stored: str) -> str:
+    """Name for the (Russian) admin panel."""
+    return person_name(json.loads(stored), "ru")
+
+
+def sources_from_visitor(text: str) -> list[dict]:
+    """Sources typed by a visitor: never an error, an odd line stays plain text."""
+    sources = []
+    for line in filter(None, map(str.strip, text.splitlines())):
+        try:
+            sources += parse_sources(line)
+        except ValueError:
+            sources.append({"title": line, "url": ""})
+    return sources
+
+
+def language_of(text: str, lang: str) -> str:
+    """Language key for text a visitor typed on the `lang` version of the site."""
+    if has_cyrillic(text):
+        return "uz_cyrl" if lang in UZBEK or re.search("[ЎўҚқҒғҲҳ]", text) else "ru"
+    if lang == "uz_new" or re.search("[ŞşÇçĞğÖö]", text):
+        return "uz_new"
+    return "en" if lang == "en" else "uz_latn"
+
+
+def from_suggestion(suggestion: sqlite3.Row) -> dict:
+    """Data for save() out of an approved suggestion."""
+    payload = json.loads(suggestion["payload"])
+
+    def localized(value):
+        return {language_of(value, suggestion["lang"]): value} if value else {}
+
+    return {
+        "name": localized(payload["name"]), "rank": localized(payload["rank"]), "unit": {},
+        "cause": localized(payload["cause"]), "bio": localized(payload["story"]),
+        "birth": payload["birth"], "death": payload["death"], "status": payload["status"],
+        "category_id": payload["category_id"], "region_id": payload["region_id"],
+        "sources": sources_from_visitor(payload["sources"]), "legal_basis": "",
+        "legal_note": f"Заявка № {suggestion['id']} от {suggestion['created_at'][:10]}: "
+                      f"отправитель: {suggestion['relation']}. Форма принята, согласие наследников не проверено.",
+    }

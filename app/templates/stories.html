@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ t("stories.title") }}{% endblock %}
+{% block main %}
+<div class="narrow">
+<h1>{{ t("stories.title") }}</h1>
+<p class="lead">{{ t("stories.hint") }}</p>
+{% for m in messages %}
+<figure class="message"><p><a href="/{{ t.slug }}/person/{{ m["person_id"] }}">{{ t.name(m["name"]) }}</a></p>
+<blockquote lang="{{ HTML_LANG[m["lang"]] }}">{% for part in m["text"].split("\n") if part.strip() %}<p>{{ part }}</p>{% endfor %}</blockquote>
+<figcaption>{{ m["author"] }}{% if m["relation"] %}, {{ m["relation"] }}{% endif %}</figcaption></figure>
+{% else %}<p class="muted">{{ t("messages.none") }}</p>{% endfor %}
+{{ ui.pager(t, page_number, pages, base_query) }}
+</div>
+{% endblock %}

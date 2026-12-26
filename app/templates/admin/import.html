@@ -1,0 +1,21 @@
+{% extends "admin/base.html" %}
+{% block title %}Импорт{% endblock %}
+{% block main %}
+<div class="head"><h1>Импорт из CSV</h1><a class="button" href="/admin/import/template.csv">Скачать шаблон</a></div>
+<form method="post" enctype="multipart/form-data" class="box">{{ f.csrf(csrf) }}
+{{ f.input("file", "Файл CSV", "", "До 5000 строк. Сначала вы увидите проверку, без вашего подтверждения ничего не добавится.", "file") }}
+<button class="button button--main">Проверить файл</button></form>
+<section><h2>Как заполнять</h2><div class="scroll"><table><tbody>
+<tr><td><code>name_ru … name_en</code></td><td>Имя. Нужен хотя бы один язык.</td></tr>
+<tr><td><code>birth, death</code></td><td>1943, 1943-05, 1943-05-09 или 09.05.1943</td></tr>
+<tr><td><code>status</code></td><td>fallen или veteran. Пустое значение: fallen.</td></tr>
+<tr><td><code>category</code></td><td><code>{{ slugs.categories|join(", ") }}</code></td></tr>
+<tr><td><code>region</code></td><td><code>{{ slugs.regions|join(", ") }}</code></td></tr>
+<tr><td><code>medals</code></td><td>Через точку с запятой: <code>{{ slugs.medals|join(", ") }}</code></td></tr>
+<tr><td><code>memorials</code></td><td>Номера мест памяти через точку с запятой</td></tr>
+<tr><td><code>sources</code></td><td>название | https://адрес. Несколько источников разделяйте двумя точками с запятой: ;;</td></tr>
+<tr><td><code>legal_basis</code></td><td>heirs_consent, own_consent или official_publication</td></tr>
+<tr><td><code>legal_note</code></td><td>Кто и когда дал согласие или где опубликовано</td></tr>
+<tr><td><code>rank_…, unit_…, cause_…, bio_…</code></td><td>Тексты на языках сайта, необязательно</td></tr>
+</tbody></table></div></section>
+{% endblock %}

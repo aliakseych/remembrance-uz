@@ -1,0 +1,67 @@
+{% macro icon(name, cls="") %}<svg class="icon {{ cls }}" aria-hidden="true"><use href="/static/icons.svg?v={{ asset_version }}#{{ name }}"/></svg>{% endmacro %}
+
+{# Localised content, marked with the language it is really in. #}
+{% macro say(c, t) %}{% if c.lang != t.html_lang %}<span lang="{{ c.lang }}">{{ c.text }}</span>{% else %}{{ c.text }}{% endif %}{% endmacro %}
+
+{% macro prose(c, t) %}
+{% for part in c.text.split("\n") if part.strip() %}<p{% if c.lang != t.html_lang %} lang="{{ c.lang }}"{% endif %}>{{ part }}</p>{% endfor %}
+{% if c.foreign %}<p class="note">{{ t("person.foreign") }}</p>{% endif %}
+{% endmacro %}
+
+{% macro years(p) %}{% if p["birth"] or p["death"] %}{{ (p["birth"] or "?")[:4] }}{% if p["death"] or p["status"] == "fallen" %} – {{ (p["death"] or "?")[:4] }}{% endif %}{% endif %}{% endmacro %}
+
+{% macro person_row(p, t, extra="") %}
+<li><a class="person-row" href="/{{ t.slug }}/person/{{ p["id"] }}">
+  <span class="person-row__name">{{ t.name(p["name"]) }}</span>
+  <span class="person-row__years">{{ years(p) }}</span>
+  <span class="person-row__meta">{{ extra ~ " · " if extra }}{{ t.content(p["category_name"]) }}{% if p["region_name"] %} · {{ t.content(p["region_name"]) }}{% endif %}{% if p["status"] == "veteran" %} · {{ t("status.veteran") }}{% endif %}</span>
+</a></li>
+{% endmacro %}
+
+{% macro pager(t, page, pages, base) %}
+{% if pages > 1 %}
+{% set prefix = "?" ~ (base ~ "&" if base else "") %}
+<nav class="pager" aria-label="{{ t("pages") }}">
+  {% if page > 1 %}<a class="button" rel="prev" href="{{ prefix }}p={{ page - 1 }}">{{ t("pages.prev") }}</a>{% endif %}
+  <span>{{ t("pages.of", page=page, pages=pages) }}</span>
+  {% if page < pages %}<a class="button" rel="next" href="{{ prefix }}p={{ page + 1 }}">{{ t("pages.next") }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
+
+{# Form controls. `errors` and `values` are dicts keyed by field name. #}
+{% macro _label(name, label, t, required) %}<label for="f-{{ name }}">{{ label }}{% if required %} <span class="required">{{ t("form.required") }}</span>{% endif %}</label>{% endmacro %}
+{% macro _attrs(name, errors, hint, required) %}id="f-{{ name }}" name="{{ name }}"{% if required %} required{% endif %}{% if name in errors %} aria-invalid="true"{% endif %}{% if hint or name in errors %} aria-describedby="h-{{ name }}"{% endif %}{% endmacro %}
+{% macro _help(name, errors, hint) %}{% if hint or name in errors %}<p class="help" id="h-{{ name }}">{% if name in errors %}<span class="error">{{ errors[name] }}</span> {% endif %}{{ hint }}</p>{% endif %}{% endmacro %}
+
+{% macro input(name, label, t, values, errors, hint="", required=False, autocomplete="off", max=200) %}
+<div class="field">{{ _label(name, label, t, required) }}
+<input {{ _attrs(name, errors, hint, required) }} value="{{ values.get(name, "") }}" maxlength="{{ max }}" autocomplete="{{ autocomplete }}">
+{{ _help(name, errors, hint) }}</div>
+{% endmacro %}
+
+{% macro textarea(name, label, t, values, errors, hint="", required=False, rows=5, max=6000) %}
+<div class="field">{{ _label(name, label, t, required) }}
+<textarea {{ _attrs(name, errors, hint, required) }} rows="{{ rows }}" maxlength="{{ max }}">{{ values.get(name, "") }}</textarea>
+{{ _help(name, errors, hint) }}</div>
+{% endmacro %}
+
+{% macro choose(name, label, t, options, values, errors, empty, required=False) %}
+<div class="field">{{ _label(name, label, t, required) }}
+<select {{ _attrs(name, errors, "", required) }}>
+<option value="">{{ empty }}</option>
+{% for value, text in options %}<option value="{{ value }}"{% if values.get(name, "")|string == value|string %} selected{% endif %}>{{ text }}</option>{% endfor %}
+</select>
+{{ _help(name, errors, "") }}</div>
+{% endmacro %}
+
+{% macro consent(text, t, errors) %}
+<div class="field"><label class="check"><input type="checkbox" name="consent" value="1" required{% if "consent" in errors %} aria-invalid="true" aria-describedby="h-consent"{% endif %}><span>{{ text }}</span></label>
+{{ _help("consent", errors, "") }}
+<p class="help"><a href="/{{ t.slug }}/privacy">{{ t("form.privacy") }}</a></p></div>
+<div class="trap" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+{% endmacro %}
+
+{% macro problems(errors, t) %}
+{% if errors %}<div class="notice notice--error" role="alert">{{ errors.get("form") or t("error.title") }}</div>{% endif %}
+{% endmacro %}

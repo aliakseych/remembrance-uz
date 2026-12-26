@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% set name = t.name(p["name"]) %}
+{% block title %}{{ name }}{% endblock %}
+{% block description %}{{ name }}, {{ ui.years(p) }}. {{ t.content(p["category_name"]) }}.{% endblock %}
+{% block main %}
+<article class="person">
+<header class="person__head">
+  <p class="muted"><a href="/{{ t.slug }}/people?category={{ p["category_slug"] }}">{{ ui.say(t.content(p["category_name"]), t) }}</a>{% if p["status"] == "veteran" %} <span class="tag">{{ t("status.veteran") }}</span>{% endif %}</p>
+  <h1>{{ name }}</h1>
+  {% if p["birth"] or p["death"] %}<p class="person__years">{{ ui.years(p) }}</p>{% endif %}
+</header>
+
+<section class="flowers" id="flowers">
+  {{ ui.icon("flower-2") }}
+  <p class="flowers__count">{{ t("flower.count", n=p["flowers"]) }}</p>
+  <form method="post" action="/{{ t.slug }}/person/{{ p["id"] }}/flower"><button class="button">{{ t("flower.lay") }}</button></form>
+  {% set flower_text = {"flower": "flower.done", "flower_already": "flower.already", "flower_limit": "flower.limit"}.get(flash) %}
+  {% if flower_text %}<p class="flowers__done" role="status">{{ t(flower_text) }}</p>{% endif %}
+</section>
+
+<dl class="facts">
+  {% if p["birth"] %}<dt>{{ t("person.birth") }}</dt><dd>{{ t.date(p["birth"]) }}</dd>{% endif %}
+  {% if p["death"] %}<dt>{{ t("person.death") }}</dt><dd>{{ t.date(p["death"]) }}</dd>{% endif %}
+  {% for f in ("rank", "unit") if t.content(p[f]) %}<dt>{{ t("person." ~ f) }}</dt><dd>{{ ui.say(t.content(p[f]), t) }}</dd>{% endfor %}
+  {% if p["region_name"] %}<dt>{{ t("person.region") }}</dt><dd><a href="/{{ t.slug }}/people?region={{ p["region_slug"] }}">{{ ui.say(t.content(p["region_name"]), t) }}</a></dd>{% endif %}
+  {% if medals %}<dt>{{ t("person.medals") }}</dt><dd><ul class="plain">{% for m in medals %}<li>{{ ui.say(t.content(m["name"]), t) }}</li>{% endfor %}</ul></dd>{% endif %}
+</dl>
+
+{% for f in ("cause", "bio") if t.content(p[f]) %}
+<section class="prose"><h2>{{ t("person." ~ f) }}</h2>{{ ui.prose(t.content(p[f]), t) }}</section>
+{% endfor %}
+
+{% if documents %}
+<section><h2>{{ t("person.documents") }}</h2><ul class="links">
+{% for d in documents %}<li>{{ ui.icon("file-text") }}<span><a href="/{{ t.slug }}/document/{{ d["id"] }}">{{ ui.say(t.content(d["title"]), t) }}</a><br><span class="muted">{{ d["rights_note"] }}</span></span></li>{% endfor %}
+</ul></section>
+{% endif %}
+
+{% if memorials %}
+<section><h2>{{ t("person.memorials") }}</h2><ul class="links">
+{% for m in memorials %}<li>{{ ui.icon("map-pin") }}<a href="/{{ t.slug }}/map#place-{{ m["id"] }}">{{ ui.say(t.content(m["name"]), t) }}</a></li>{% endfor %}
+</ul></section>
+{% endif %}
+
+<section><h2>{{ t("person.sources") }}</h2><ul class="links">
+{% for s in sources %}<li>{% if s["url"] %}{{ ui.icon("external-link") }}<a href="{{ s["url"] }}" rel="noopener nofollow">{{ s["title"] }}</a>{% else %}{{ ui.icon("file-text") }}<span>{{ s["title"] }}</span>{% endif %}</li>{% endfor %}
+</ul></section>
+
+<section id="messages"><h2>{{ t("messages.title") }}</h2>
+{% if flash == "message" %}<div class="notice" role="status">{{ t("messages.sent") }}</div>{% endif %}
+{% for m in messages %}
+<figure class="message"><blockquote lang="{{ HTML_LANG[m["lang"]] }}">{% for part in m["text"].split("\n") if part.strip() %}<p>{{ part }}</p>{% endfor %}</blockquote>
+<figcaption>{{ m["author"] }}{% if m["relation"] %}, {{ m["relation"] }}{% endif %}</figcaption></figure>
+{% else %}<p class="muted">{{ t("messages.none") }}</p>{% endfor %}
+<details class="write"{% if errors %} open{% endif %}><summary class="button">{{ t("messages.write") }}</summary>
+<form method="post" action="/{{ t.slug }}/person/{{ p["id"] }}/message#messages">
+  {{ ui.problems(errors, t) }}
+  <p class="muted">{{ t("messages.hint") }}</p>
+  {{ ui.input("author", t("messages.author"), t, values, errors, required=True, autocomplete="name", max=100) }}
+  {{ ui.input("relation", t("messages.relation"), t, values, errors, max=100) }}
+  {{ ui.textarea("text", t("messages.text"), t, values, errors, required=True, max=3000) }}
+  {{ ui.consent(t("messages.consent"), t, errors) }}
+  <button class="button button--main">{{ t("messages.send") }}</button>
+</form></details>
+</section>
+
+<section><h2>{{ t("person.history") }}</h2><ol class="history">
+{% for h in history %}<li><time datetime="{{ h.date }}">{{ t.date(h.date) }}</time><span>{% if h.action == "updated" %}{{ t("history.updated", fields=h.fields) }}{% else %}{{ t("history." ~ h.action) }}{% endif %}{% if h.note %}<br><span class="muted">{{ h.note }}</span>{% endif %}</span></li>{% endfor %}
+</ol>
+<p><a href="/{{ t.slug }}/person/{{ p["id"] }}/correct">{{ t("person.correct") }}</a></p></section>
+</article>
+{% endblock %}

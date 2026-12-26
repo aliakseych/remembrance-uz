@@ -1,0 +1,7 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ key }}{% endblock %}
+{% block main %}<h1>{{ key }}</h1>{% if error %}{{ f.errors([error]) }}{% endif %}
+<p class="muted">Пустое поле возвращает исходный текст. Новая латиница получается из старой автоматически, пока её поле пустое. Абзацы разделяйте пустой строкой.</p>
+<form method="post">{{ f.csrf(csrf) }}
+{% for lang in LANGS %}{% set rows = 14 if defaults[lang]|length > 300 else 2 %}<div class="field"><label for="v-{{ lang }}">{{ LABELS[lang] }}</label><textarea id="v-{{ lang }}" name="value.{{ lang }}" rows="{{ rows }}" lang="{{ HTML_LANG[lang] }}">{{ values.get(lang, defaults[lang] if lang != "uz_new" else "") }}</textarea></div>{% endfor %}
+<div class="actions"><button class="button button--main">Сохранить</button><a class="button" href="/admin/texts">Отмена</a></div></form>{% endblock %}

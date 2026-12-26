@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ t("home.subtitle") }}{% endblock %}
+{% block main %}
+<h1 class="hero"{% if t.lang in ("ru", "en") %} lang="uz-Latn"{% endif %}>{{ t("home.title") }}</h1>
+<p class="lead">{{ t("home.subtitle") }}</p>
+<form class="search" action="/{{ t.slug }}/people" role="search">
+  {{ ui.icon("search") }}
+  <input type="search" name="q" aria-label="{{ t("search.label") }}" placeholder="{{ t("search.placeholder") }}" maxlength="100" autocomplete="off">
+  <button class="button button--main">{{ t("search.submit") }}</button>
+</form>
+<h2 class="hidden">{{ t("home.categories") }}</h2>
+<ul class="cards">
+{% for c in categories %}
+  <li><a class="card" href="/{{ t.slug }}/people?category={{ c["slug"] }}">{{ ui.icon(c["icon"]) }}<span>{{ ui.say(t.content(c["name"]), t) }}</span></a></li>
+{% endfor %}
+</ul>
+<ul class="ways">
+{% for path, key, icon in [("calendar", "day", "calendar"), ("map", "map", "map-pin"), ("stories", "stories", "book-heart"), ("stats", "stats", "chart-no-axes-column"), ("suggest", "suggest", "user-plus")] %}
+  <li><a href="/{{ t.slug }}/{{ path }}">{{ ui.icon(icon) }}{{ t("home." ~ key) }}</a></li>
+{% endfor %}
+</ul>
+{% if quote %}
+{% set qlang = HTML_LANG[quote["lang"]] %}
+<figure class="quote" lang="{{ qlang }}">
+  <blockquote cite="{{ quote["source_url"] }}">{{ quote["text"] }}</blockquote>
+  <figcaption>{{ quote["author"] }}{% if quote["occasion"] %}. {{ quote["occasion"] }}{% endif %}, {{ t.date(quote["date"]) }}. <a href="{{ quote["source_url"] }}" rel="noopener">{{ t("quote.source") }}</a></figcaption>
+</figure>
+{% endif %}
+{% endblock %}

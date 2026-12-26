@@ -1,0 +1,42 @@
+{% import "ui.html" as ui %}
+{% macro links() %}
+{% for path, key in [("people", "people"), ("calendar", "calendar"), ("map", "map"), ("stories", "stories"), ("stats", "stats"), ("suggest", "suggest")] %}
+<a href="/{{ t.slug }}/{{ path }}"{% if section == key %} aria-current="page"{% endif %}>{{ t("nav." ~ key) }}</a>
+{% endfor %}
+{% endmacro %}
+<!doctype html>
+<html lang="{{ t.html_lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · {{ t("site.name") }}</title>
+<meta name="description" content="{% block description %}{{ t("site.description") }}{% endblock %}">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+{% for code, slug in SLUG_OF.items() if code != "uz_new" %}
+<link rel="alternate" hreflang="{{ HTML_LANG[code] }}" href="{{ request.url.scheme }}://{{ request.url.netloc }}/{{ slug }}{{ "/" ~ rest if rest }}">
+{% endfor %}
+</head>
+<body>
+<a class="skip" href="#main">{{ t("skip") }}</a>
+<header class="top">
+  <a class="top__home" href="/{{ t.slug }}"{% if section == "home" %} aria-current="page"{% endif %}>{{ t("nav.home") }}</a>
+  <nav class="top__links" aria-label="{{ t("menu") }}">{{ links() }}</nav>
+  <details class="drop drop--menu"><summary>{{ t("menu") }}</summary><nav aria-label="{{ t("menu") }}">{{ links() }}</nav></details>
+  <details class="drop drop--lang"><summary aria-label="{{ t("lang.choose") }}: {{ LABELS[t.lang] }}">{{ LABELS[t.lang] }}</summary>
+    <nav aria-label="{{ t("lang.choose") }}">
+    {% for code, slug in SLUG_OF.items() %}
+    <a href="/{{ slug }}{{ "/" ~ rest if rest }}{{ "?" ~ query if query and not flash }}" lang="{{ HTML_LANG[code] }}"{% if code == t.lang %} aria-current="true"{% endif %}>{{ LABELS[code] }}</a>
+    {% endfor %}
+    </nav>
+  </details>
+</header>
+<main id="main" tabindex="-1">{% block main %}{% endblock %}</main>
+<footer class="bottom">
+  <p>{{ t("footer.unofficial") }}</p>
+  <p><a href="/{{ t.slug }}/about">{{ t("nav.about") }}</a> <a href="/{{ t.slug }}/privacy">{{ t("nav.privacy") }}</a></p>
+</footer>
+</body>
+</html>
