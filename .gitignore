@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+/data/
+*.db
+*.db-*
+secret.key
+temp-*
+.venv/
+__pycache__/
+.pytest_cache/
+.codegraph/
+.omp/
+.DS_Store
