@@ -1,0 +1,32 @@
+name: remembrance
+
+services:
+  web:
+    build: .
+    image: remembrance:local
+    env_file: .env
+    environment:
+      # A reverse proxy on the host reaches the container through the gateway below.
+      FORWARDED_ALLOW_IPS: 172.30.82.1
+    ports:
+      - "127.0.0.1:${PORT:-8200}:8000"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs: /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: "3"}
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.82.0/24
+          gateway: 172.30.82.1
+
+volumes:
+  data:
