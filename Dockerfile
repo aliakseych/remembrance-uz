@@ -3,6 +3,7 @@ WORKDIR /srv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DATA_DIR=/data
 COPY requirements.txt .
 RUN pip install --no-cache-dir --no-compile -r requirements.txt \
+    && pip uninstall -y pip \
     && useradd --uid 10001 --no-create-home memorial \
     && install -d -o memorial -g memorial /data
 COPY app app
