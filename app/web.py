@@ -13,8 +13,8 @@ from .security import visitor_key
 from .translit import person_name
 
 STATIC = FilePath(__file__).parent / "static"
-# Cache-busting tag for the stylesheet and script.
-ASSET_VERSION = str(int(max(f.stat().st_mtime for f in STATIC.glob("*.*"))))
+# Cache-busting tag for the stylesheet, script and pictures.
+ASSET_VERSION = str(int(max(f.stat().st_mtime for f in STATIC.rglob("*.*"))))
 
 templates = Jinja2Templates(FilePath(__file__).parent / "templates")
 templates.env.trim_blocks = templates.env.lstrip_blocks = True

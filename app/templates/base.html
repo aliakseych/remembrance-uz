@@ -1,7 +1,7 @@
 {% import "ui.html" as ui %}
-{% macro links() %}
-{% for path, key in [("people", "people"), ("calendar", "calendar"), ("map", "map"), ("stories", "stories"), ("stats", "stats"), ("thanks", "thanks"), ("suggest", "suggest")] %}
-<a href="/{{ t.slug }}/{{ path }}"{% if section == key %} aria-current="page"{% endif %}>{{ t("nav." ~ key) }}</a>
+{% macro links(all=False) %}
+{% for path, in_header in [("people", 1), ("calendar", 1), ("map", 1), ("stories", 1), ("suggest", 1), ("thanks", 0), ("stats", 0), ("about", 0), ("privacy", 0)] if all or in_header %}
+<a href="/{{ t.slug }}/{{ path }}"{% if section == path or key == path %} aria-current="page"{% endif %}>{{ t("nav." ~ path) }}</a>
 {% endfor %}
 {% endmacro %}
 <!doctype html>
@@ -11,7 +11,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% endblock %} · {{ t("site.name") }}</title>
 <meta name="description" content="{% block description %}{{ t("site.description") }}{% endblock %}">
-<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0c0d">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
@@ -21,25 +20,28 @@
 <link rel="alternate" hreflang="{{ HTML_LANG[code] }}" href="{{ request.url.scheme }}://{{ request.url.netloc }}/{{ slug }}{{ "/" ~ rest if rest }}">
 {% endfor %}
 </head>
-<body>
+<body{% if section == "home" %} class="home"{% endif %}>
 <a class="skip" href="#main">{{ t("skip") }}</a>
 <header class="top"><div class="wrap top__in">
-  <a class="top__home" href="/{{ t.slug }}"{% if section == "home" %} aria-current="page"{% endif %} aria-label="{{ t("site.name") }}. {{ t("nav.home") }}">{{ ui.icon("flower-2") }}<span>{{ t("site.name") }}</span></a>
+  <a class="top__home" href="/{{ t.slug }}"{% if section == "home" %} aria-current="page"{% endif %}>{{ t("site.name") }}</a>
   <nav class="top__links" aria-label="{{ t("menu") }}">{{ links() }}</nav>
-  <details class="drop drop--lang"><summary aria-label="{{ t("lang.choose") }}: {{ LABELS[t.lang] }}">{{ ui.icon("globe") }}<span>{{ LABELS[t.lang] }}</span></summary>
+  <details class="drop drop--menu"><summary>{{ t("menu") }}</summary><nav aria-label="{{ t("menu") }}">{{ links() }}</nav></details>
+  <details class="drop"><summary aria-label="{{ t("lang.choose") }}: {{ LABELS[t.lang] }}">{{ LABELS[t.lang] }}</summary>
     <nav aria-label="{{ t("lang.choose") }}">
     {% for code, slug in SLUG_OF.items() %}
     <a href="/{{ slug }}{{ "/" ~ rest if rest }}{{ "?" ~ query if query and not flash }}" lang="{{ HTML_LANG[code] }}"{% if code == t.lang %} aria-current="true"{% endif %}>{{ LABELS[code] }}</a>
     {% endfor %}
     </nav>
   </details>
-  <details class="drop drop--menu"><summary>{{ ui.icon("menu") }}<span class="hidden">{{ t("menu") }}</span></summary><nav aria-label="{{ t("menu") }}">{{ links() }}</nav></details>
 </div></header>
-<main id="main" tabindex="-1">{% block page %}<div class="wrap page">{% block main %}{% endblock %}</div>{% endblock %}</main>
-<footer class="bottom"><div class="wrap bottom__in">
-  <div><p class="bottom__name">{{ t("site.name") }}</p><p>{{ t("footer.unofficial") }}</p>
-  {% if t("operator.name") or t("operator.contact") %}<p>{{ t("operator.label") }}: {{ [t("operator.name"), t("operator.contact")]|select|join(", ") }}</p>{% endif %}</div>
-  <nav class="bottom__links" aria-label="{{ t("site.name") }}">{{ links() }}<a href="/{{ t.slug }}/about">{{ t("nav.about") }}</a><a href="/{{ t.slug }}/privacy">{{ t("nav.privacy") }}</a></nav>
-</div></footer>
+<main id="main" tabindex="-1">{% block page %}<div class="{% block tone %}{% endblock %} page"><div class="wrap">{% block main %}{% endblock %}</div></div>{% endblock %}</main>
+<footer class="bottom">
+  <div class="wrap">
+    {% if section != "suggest" %}<p class="bottom__missing">{{ t("home.missing") }} <a href="/{{ t.slug }}/suggest">{{ t("nav.suggest") }}</a></p>{% endif %}
+    <nav class="bottom__links" aria-label="{{ t("site.name") }}">{{ links(True) }}</nav>
+    <p class="bottom__note">{{ t("footer.unofficial") }}{% if t("operator.name") or t("operator.contact") %} {{ t("operator.label") }}: {{ [t("operator.name"), t("operator.contact")]|select|join(", ") }}{% endif %}</p>
+  </div>
+  {{ ui.photo("field", 1000, 2000, 900, "bottom__field") }}
+</footer>
 </body>
 </html>

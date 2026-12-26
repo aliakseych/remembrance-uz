@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ t("stories.title") }}{% endblock %}
+{% block tone %}paper{% endblock %}
 {% block main %}
 <h1>{{ t("stories.title") }}</h1>
 <p class="lead narrow">{{ t("stories.hint") }}</p>
-{% if messages %}<div class="messages messages--two">{% for m in messages %}<div data-reveal>{{ ui.message(m, t, t.name(m["name"])) }}</div>{% endfor %}</div>
-{% else %}<div class="empty">{{ ui.icon("book-heart") }}<p>{{ t("messages.none") }}</p><p><a class="button" href="/{{ t.slug }}/people">{{ t("home.all") }}</a></p></div>{% endif %}
+{% if messages %}<div class="voices">{% for m in messages %}{{ ui.message(m, t, t.name(m["name"])) }}{% endfor %}</div>
+{% else %}<p class="empty big">{{ t("messages.none") }}</p>{% endif %}
 {{ ui.pager(t, page_number, pages, base_query) }}
 {% endblock %}

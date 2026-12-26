@@ -5,7 +5,7 @@
 <h1>{{ t("calendar.title") }}: {{ t.day(month, day) }}</h1>
 <div class="calendar">
 <section class="calendar__month">
-  <div class="calendar__bar"><a class="button" href="?month={{ before }}" aria-label="{{ t.month(before) }}">←</a><h2>{{ t.month(month) }}</h2><a class="button" href="?month={{ after }}" aria-label="{{ t.month(after) }}">→</a></div>
+  <div class="calendar__bar"><a class="calendar__step" href="?month={{ before }}" aria-label="{{ t.month(before) }}">←</a><h2>{{ t.month(month) }}</h2><a class="calendar__step" href="?month={{ after }}" aria-label="{{ t.month(after) }}">→</a></div>
   <div class="grid">
   {% for w in t("weekdays").split("|") %}<span class="grid__head">{{ w }}</span>{% endfor %}
   {% for _ in range(first) %}<span></span>{% endfor %}
@@ -15,7 +15,7 @@
 </section>
 <section>
 {% if people %}<ul class="rows">{% for p in people %}{{ ui.person_row(p, t, t("calendar.died") if p["died"] else t("calendar.born")) }}{% endfor %}</ul>
-{% else %}<div class="empty"><p>{{ t("calendar.none") }}</p></div>{% endif %}
+{% else %}<p class="big">{{ t("calendar.none") }}</p>{% endif %}
 </section>
 </div>
 {% endblock %}

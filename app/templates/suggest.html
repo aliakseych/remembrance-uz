@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ t("suggest.title") }}{% endblock %}
+{% block tone %}paper{% endblock %}
 {% block main %}
 <div class="narrow">
 <h1>{{ t("suggest.title") }}</h1>
@@ -21,7 +22,7 @@
   </fieldset>
   {% include "submitter.html" %}
   {{ ui.consent(t("form.consent"), t, errors) }}
-  <button class="button button--main button--wide">{{ t("form.send") }}</button>
+  <button class="button button--red">{{ t("form.send") }}</button>
 </form>
 </div>
 {% endblock %}

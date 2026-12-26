@@ -1,11 +1,17 @@
 {% extends "base.html" %}
 {% set heading = t.content(category["name"]) if category else t("nav.people") %}
+{% set narrowed = filters.region or filters.status or filters.year or (filters.category and filters.q) %}
 {% block title %}{{ heading }}{% endblock %}
 {% block main %}
-<header class="head-line">{{ ui.icon(category["icon"] if category else "users") }}<div><h1>{{ heading }}</h1>
-{% if category and t.content(category["description"]) %}<p class="lead">{{ ui.say(t.content(category["description"]), t) }}</p>{% endif %}</div></header>
-<form class="filters panel">
-  <div class="field field--wide"><label for="q">{{ t("search.label") }}</label><input type="search" id="q" name="q" value="{{ filters.q }}" maxlength="100" autocomplete="off"></div>
+<header class="chapter">
+  <h1>{{ heading }}</h1>
+  {% if category and t.content(category["description"]) %}<p class="lead">{{ ui.say(t.content(category["description"]), t) }}</p>{% endif %}
+  <img class="chapter__stem" src="/static/img/carnation-{{ (category["id"] if category else 1) % 7 + 1 }}.webp?v={{ asset_version }}" alt="">
+</header>
+<form class="filters">
+  <div class="search"><input type="search" name="q" value="{{ filters.q }}" aria-label="{{ t("search.label") }}" placeholder="{{ t("search.placeholder") }}" maxlength="100" autocomplete="off"><button>{{ t("search.submit") }}</button></div>
+  <details{% if narrowed %} open{% endif %}><summary class="link">{{ t("filter.more") }}</summary>
+  <div class="filters__more">
   {% for name, rows in [("category", categories), ("region", regions)] %}
   <div class="field"><label for="{{ name }}">{{ t("filter." ~ name) }}</label><select id="{{ name }}" name="{{ name }}"><option value="">{{ t("filter.any") }}</option>
   {% for r in rows %}<option value="{{ r["slug"] }}"{% if filters[name] == r["slug"] %} selected{% endif %}>{{ t.content(r["name"]) }}</option>{% endfor %}</select></div>
@@ -13,16 +19,14 @@
   <div class="field"><label for="status">{{ t("filter.status") }}</label><select id="status" name="status"><option value="">{{ t("filter.any") }}</option>
   <option value="fallen"{% if filters.status == "fallen" %} selected{% endif %}>{{ t("status.fallen") }}</option><option value="veteran"{% if filters.status == "veteran" %} selected{% endif %}>{{ t("status.veterans") }}</option></select></div>
   <div class="field"><label for="year">{{ t("filter.year") }}</label><input id="year" name="year" value="{{ filters.year }}" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></div>
-  <div class="filters__end"><button class="button button--main">{{ ui.icon("search") }}{{ t("search.submit") }}</button>{% if filters %} <a class="button" href="/{{ t.slug }}/people">{{ t("filter.reset") }}</a>{% endif %}</div>
+  </div></details>
 </form>
 {% if people %}
-<p class="muted">{{ t("people.found", n=total) }}</p>
-<ul class="rows">{% for p in people %}{{ ui.person_row(p, t) }}{% endfor %}</ul>
+<p class="found">{{ t("people.found", n=total) }}{% if filters %} <a href="/{{ t.slug }}/people">{{ t("filter.reset") }}</a>{% endif %}</p>
+<ul class="rows">{% for p in people %}{{ ui.person_row(p, t, category=not category) }}{% endfor %}</ul>
 {{ ui.pager(t, page_number, pages, base_query) }}
 {% else %}
-{% set narrowed = filters.q or filters.region or filters.status or filters.year %}
-<div class="empty">{{ ui.icon("flower-2") }}<p>{{ t("people.none") if narrowed else t("people.empty") }}</p>
-{% if narrowed %}<p class="muted">{{ t("people.none_hint") }}</p>{% endif %}
-<p><a class="button" href="/{{ t.slug }}/suggest">{{ t("nav.suggest") }}</a></p></div>
+<div class="empty"><p class="big">{{ t("people.none") if narrowed or filters.q else t("people.empty") }}</p>
+{% if narrowed or filters.q %}<p>{{ t("people.none_hint") }} <a href="/{{ t.slug }}/people">{{ t("filter.reset") }}</a></p>{% endif %}</div>
 {% endif %}
 {% endblock %}

@@ -1,4 +1,15 @@
-{% macro icon(name, cls="") %}<svg class="icon {{ cls }}" aria-hidden="true"><use href="/static/icons.svg?v={{ asset_version }}#{{ name }}"/></svg>{% endmacro %}
+{# A decorative photograph from static/img; the narrow file is `small` pixels wide, the full one `width`. #}
+{% macro photo(name, small, width, height, cls, eager=False) %}
+{% set base = "/static/img/" ~ name %}
+<img class="{{ cls }}" src="{{ base }}.webp?v={{ asset_version }}" srcset="{{ base }}-{{ small }}.webp?v={{ asset_version }} {{ small }}w, {{ base }}.webp?v={{ asset_version }} {{ width }}w" sizes="100vw" width="{{ width }}" height="{{ height }}" alt=""{% if not eager %} loading="lazy"{% endif %}>
+{% endmacro %}
+
+{% macro search_form(t, value="") %}
+<form class="search" action="/{{ t.slug }}/people" role="search">
+  <input type="search" name="q" value="{{ value }}" aria-label="{{ t("search.label") }}" placeholder="{{ t("search.placeholder") }}" maxlength="100" autocomplete="off">
+  <button>{{ t("search.submit") }}</button>
+</form>
+{% endmacro %}
 
 {# Localised content, marked with the language it is really in. #}
 {% macro say(c, t) %}{% if c.lang != t.html_lang %}<span lang="{{ c.lang }}">{{ c.text }}</span>{% else %}{{ c.text }}{% endif %}{% endmacro %}
@@ -10,21 +21,28 @@
 
 {% macro years(p) %}{% if p["birth"] or p["death"] %}{{ (p["birth"] or "?")[:4] }}{% if p["death"] or p["status"] == "fallen" %} – {{ (p["death"] or "?")[:4] }}{% endif %}{% endif %}{% endmacro %}
 
-{% macro person_row(p, t, extra="") %}
+{# `extra` replaces the category and region; `category` false leaves out a category already named by the page. #}
+{% macro person_row(p, t, extra="", category=True) %}
 <li><a class="person-row" href="/{{ t.slug }}/person/{{ p["id"] }}">
   <span class="person-row__name">{{ t.name(p["name"]) }}</span>
+  <span class="person-row__meta">{{ [extra or (t.content(p["category_name"]).text if category), t.content(p["region_name"]).text if p["region_name"] and not extra, t("status.veteran")|lower if p["status"] == "veteran"]|select|join(", ") }}</span>
   <span class="person-row__years">{{ years(p) }}</span>
-  <span class="person-row__meta">{{ extra ~ " · " if extra }}{{ t.content(p["category_name"]) }}{% if p["region_name"] %} · {{ t.content(p["region_name"]) }}{% endif %}{% if p["status"] == "veteran" %} · {{ t("status.veteran") }}{% endif %}</span>
 </a></li>
 {% endmacro %}
 
+{# Previous and next, the ends and the pages around the current one. #}
 {% macro pager(t, page, pages, base) %}
 {% if pages > 1 %}
 {% set prefix = "?" ~ (base ~ "&" if base else "") %}
 <nav class="pager" aria-label="{{ t("pages") }}">
-  {% if page > 1 %}<a class="button" rel="prev" href="{{ prefix }}p={{ page - 1 }}">{{ t("pages.prev") }}</a>{% endif %}
-  <span>{{ t("pages.of", page=page, pages=pages) }}</span>
-  {% if page < pages %}<a class="button" rel="next" href="{{ prefix }}p={{ page + 1 }}">{{ t("pages.next") }}</a>{% endif %}
+  {% if page > 1 %}<a rel="prev" href="{{ prefix }}p={{ page - 1 }}">{{ t("pages.prev") }}</a>{% endif %}
+  <span class="pager__pages">
+  {% for n in range(1, pages + 1) if n in (1, pages) or (n - page)|abs < 3 %}
+    {% if not loop.first and n - loop.previtem > 1 %}<span>…</span>{% endif %}
+    <a href="{{ prefix }}p={{ n }}" aria-label="{{ t("pages.go", n=n) }}"{% if n == page %} aria-current="page"{% endif %}>{{ n }}</a>
+  {% endfor %}
+  </span>
+  {% if page < pages %}<a rel="next" href="{{ prefix }}p={{ page + 1 }}">{{ t("pages.next") }}</a>{% endif %}
 </nav>
 {% endif %}
 {% endmacro %}
@@ -66,21 +84,18 @@
 {% if errors %}<div class="notice notice--error" role="alert">{{ errors.get("form") or t("error.title") }}</div>{% endif %}
 {% endmacro %}
 
-{# Flowers on a stone ledge: up to 30 are drawn, from the centre outwards. #}
-{% macro ledge(count, laid) %}
-<svg class="ledge" viewBox="0 0 1200 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-  <rect class="ledge__stone" y="136" width="1200" height="34"/><path class="ledge__edge" d="M0 136.500h1200"/>
-  {% set drawn = [count, 30]|min %}
-  {% for i in range(drawn) %}
-  {% set step = ((i + 1) // 2) * (1 if i % 2 else -1) %}
-  <g{% if laid and loop.first %} class="bloom--new"{% endif %}><g transform="translate({{ 600 + step * 37 + (i * 7) % 11 }} {{ 118 - (i * 5) % 13 }}) rotate({{ (-78 - (i * 11) % 17) if i % 3 else (76 + (i * 7) % 15) }})"><use href="/static/flowers.svg?v={{ asset_version }}#carnation" x="-34" y="-85" width="68" height="170"/></g></g>
-  {% endfor %}
+{# Laid carnations seen from above: one photograph for every flower. #}
+{% macro pile(count, laid) %}
+<svg class="pile{% if not count %} pile--empty{% endif %}" viewBox="0 0 1600 440" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+{% for s in laid_stems(count) %}
+<g{% if laid and s.number == loop.length %} class="is-new"{% endif %}><image href="/static/img/carnation-{{ s.kind }}.webp?v={{ asset_version }}" x="{{ -s.width // 2 }}" y="-110" width="{{ s.width }}" height="{{ s.height }}" transform="translate({{ s.x }} {{ s.y }}) rotate({{ s.angle }}) scale({{ s.scale }})"/></g>
+{% endfor %}
 </svg>
 {% endmacro %}
 
 {% macro flower_form(t, action, count, flash) %}
 <div class="lay">
-  <form method="post" action="{{ action }}" data-flower><button class="button button--main">{{ icon("flower-2") }}{{ t("flower.lay") }}</button></form>
+  <form method="post" action="{{ action }}" data-flower><button class="button button--red">{{ t("flower.lay") }}</button></form>
   <p class="lay__count">{{ t("flower.count", n=count) }}</p>
   {% set text = {"flower": "flower.done", "flower_already": "flower.already", "flower_limit": "flower.limit"}.get(flash) %}
   {% if text %}<p class="lay__done" role="status" tabindex="-1">{{ t(text) }}</p>{% endif %}
@@ -96,9 +111,6 @@
 
 {% macro message(m, t, name="") %}
 <figure class="message">
-{% if name %}<p class="message__to"><a href="/{{ t.slug }}/person/{{ m["person_id"] }}">{{ name }}</a></p>{% endif %}
 <blockquote lang="{{ HTML_LANG[m["lang"]] }}">{% for part in m["text"].split("\n") if part.strip() %}<p>{{ part }}</p>{% endfor %}</blockquote>
-<figcaption>{{ m["author"] }}{% if m["relation"] %}, {{ m["relation"] }}{% endif %}</figcaption></figure>
+<figcaption>{{ m["author"] }}{% if m["relation"] %}, {{ m["relation"] }}{% endif %}{% if name %}<br><a href="/{{ t.slug }}/person/{{ m["person_id"] }}">{{ name }}</a>{% endif %}</figcaption></figure>
 {% endmacro %}
-
-{% macro more(href, label) %}<a class="more" href="{{ href }}">{{ label }}{{ icon("arrow-right") }}</a>{% endmacro %}

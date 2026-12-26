@@ -7,7 +7,6 @@ CREATE TABLE categories (
     slug TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL CHECK (json_valid(name)),
     description TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(description)),
-    icon TEXT NOT NULL,
     sensitive INTEGER NOT NULL DEFAULT 0,  -- belonging to it is special personal data
     sort INTEGER NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1

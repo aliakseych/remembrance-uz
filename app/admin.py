@@ -24,8 +24,6 @@ router = APIRouter(prefix="/admin")
 MAX_FILE = 10 * 1024 * 1024
 FILE_TYPES = ((b"\xff\xd8\xff", "image/jpeg", ".jpg"), (b"\x89PNG\r\n\x1a\n", "image/png", ".png"),
               (b"%PDF-", "application/pdf", ".pdf"))
-ICONS = ("landmark", "shield", "flag", "flame", "heart-pulse", "book-open", "flower-2", "ribbon", "award", "star",
-         "anchor", "plane")
 LEGAL_BASIS_LABELS = {"": "Не указано", "heirs_consent": "Согласие наследников",
                       "own_consent": "Согласие самого человека", "official_publication": "Официальная публикация"}
 VERIFICATION_LABELS = {"draft": "Черновик", "verified": "Проверено", "published": "Опубликовано"}
@@ -551,7 +549,6 @@ ENTITIES = {
     "categories": Entity("Категории", "sort, id", (
         Field("name", "Название", "localized", True), SLUG,
         Field("description", "Кого объединяет категория", "localized_long"),
-        Field("icon", "Значок", "choice", True, tuple((i, i) for i in ICONS)),
         Field("sensitive", "Особые персональные данные", "bool",
               hint="Для публикации людей этой категории потребуется правовое основание."
                    " На уже опубликованные записи не влияет."),

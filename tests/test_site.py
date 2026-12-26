@@ -209,7 +209,7 @@ def test_csv_template_can_be_imported_back(admin):
 
 
 def test_lists_are_editable_and_protected_from_dangling(admin, client):
-    values = {"name.ru": "Новая категория", "slug": "new-one", "icon": "star", "active": "1"}
+    values = {"name.ru": "Новая категория", "slug": "new-one", "active": "1"}
     assert admin.post("/lists/categories/new", values).status_code == 303
     assert "Новая категория" in client.get("/ru").text
     assert admin.post("/lists/categories/new", values).status_code == 422
@@ -300,3 +300,17 @@ def test_portrait_is_shown_with_credit_and_can_be_replaced(admin, client, settin
 def test_places_open_in_yandex_maps(admin, client):
     admin.post("/lists/memorials/new", {"name.ru": "Место", "lat": "41.31", "lon": "69.28", "active": "1"})
     assert "https://yandex.uz/maps/?pt=69.28,41.31&amp;z=16&amp;l=map" in client.get("/ru/map").text
+
+
+def test_wall_shows_published_names_only(admin, client):
+    admin.publish(admin.person(name__uz_latn="Sinovov Botir"))
+    admin.person(name__uz_latn="Yashirinov Anvar")
+    text = client.get("/uz").text
+    assert "Sinovov Botir" in text and "Yashirinov" not in text
+
+
+def test_a_laid_flower_stays_in_its_place():
+    from app.public import MOST_FLOWERS_DRAWN, laid_stems
+    assert laid_stems(0) == []
+    assert set(laid_stems(12)) < set(laid_stems(30))
+    assert len(laid_stems(10**6)) == MOST_FLOWERS_DRAWN

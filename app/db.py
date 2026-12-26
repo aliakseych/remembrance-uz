@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .config import ROOT, Settings
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -37,15 +37,17 @@ def init(settings: Settings) -> None:
                 db.executescript("BEGIN IMMEDIATE;" + schema)
                 _seed(db, settings)
                 db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-        elif version == 1:
-            with db:
-                db.executescript("BEGIN IMMEDIATE;" + (ROOT / "app/migrations/2.sql").read_text())
-                _describe_categories(db)
-                _seed_quotes(db, settings, "/9187")  # added to the seed together with version 2
-                _seed_portraits(db, settings)
-                db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-        elif version != SCHEMA_VERSION:
+            version = SCHEMA_VERSION
+        elif version > SCHEMA_VERSION:
             raise RuntimeError(f"Database version {version}, expected {SCHEMA_VERSION}")
+        for number in range(version + 1, SCHEMA_VERSION + 1):
+            with db:
+                db.executescript("BEGIN IMMEDIATE;" + (ROOT / f"app/migrations/{number}.sql").read_text())
+                if number == 2:
+                    _describe_categories(db)
+                    _seed_quotes(db, settings, "/9187")  # added to the seed together with version 2
+                    _seed_portraits(db, settings)
+                db.execute(f"PRAGMA user_version = {number}")
     finally:
         db.close()
 
@@ -80,8 +82,8 @@ def _seed_portraits(db: sqlite3.Connection, settings: Settings) -> None:
 
 def _seed(db: sqlite3.Connection, settings: Settings) -> None:
     for i, c in _rows("categories.json"):
-        db.execute("INSERT INTO categories (slug, name, description, icon, sensitive, sort) VALUES (?,?,?,?,?,?)",
-                   (c["slug"], dumps(c["name"]), dumps(c["description"]), c["icon"], c["sensitive"], i))
+        db.execute("INSERT INTO categories (slug, name, description, sensitive, sort) VALUES (?,?,?,?,?)",
+                   (c["slug"], dumps(c["name"]), dumps(c["description"]), c["sensitive"], i))
     for i, r in _rows("regions.json"):
         db.execute("INSERT INTO regions (slug, name, map_path, sort) VALUES (?,?,?,?)",
                    (r["slug"], dumps(r["name"]), r["map_path"], i))

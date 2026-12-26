@@ -2,7 +2,7 @@
 import calendar
 import json
 from datetime import date
-from typing import Annotated
+from typing import Annotated, NamedTuple
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,6 +17,40 @@ from .web import Id, client_key, get_db, templates, text_field, to_int
 
 router = APIRouter()
 STORIES_PER_PAGE = 20
+NAMES_ON_THE_WALL = 240  # a different part of a longer list each day
+MOST_FLOWERS_DRAWN = 90
+
+# Width and height of static/img/carnation-1.webp and so on.
+STEMS = ((330, 808), (385, 808), (312, 808), (411, 562), (424, 808), (341, 808), (435, 808))
+
+
+class Stem(NamedTuple):
+    number: int
+    kind: int
+    width: int
+    height: int
+    x: int
+    y: int
+    angle: int
+    scale: float
+
+
+def laid_stems(count: int) -> list[Stem]:
+    """Where each laid flower lies, blooms towards the visitor, in drawing order: blooms further away
+    cover the stems of the nearer ones. A flower never moves when others are added: the heap only
+    grows outwards from the middle."""
+    stems = []
+    for i in range(min(count, MOST_FLOWERS_DRAWN)):
+        kind = (0, 1, 4, 6, 2, 5, 3)[i % 7]
+        side = (i * 0.6180339 + 0.5) % 1 - 0.5
+        x = round(800 + side * min(1640, 300 + 44 * i))
+        depth = i * 0.7548777 % 1 * max(0, 1 - abs(x - 800) / 900) * min(1, i / 14)
+        stems.append(Stem(i + 1, kind + 1, *STEMS[kind], x=x, y=round(408 - 210 * depth + i * 37 % 23),
+                          angle=round(180 - side * 34 + i * 29 % 45 - 22), scale=round(0.46 + i * 3 % 7 / 90, 2)))
+    return sorted(stems, key=lambda stem: -stem.y)
+
+
+templates.env.globals.update(laid_stems=laid_stems)
 
 # Equirectangular projection the region outlines in app/data/regions.json were drawn with.
 MAP_WIDTH, MAP_HEIGHT = 1000, 664
@@ -57,7 +91,7 @@ class Page:
 
     def person(self, person_id: int):
         row = self.db.execute(
-            "SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, r.name AS region_name, r.slug AS region_slug"
+            "SELECT p.*, c.name AS category_name, c.slug AS category_slug, r.name AS region_name, r.slug AS region_slug"
             " FROM people p JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
             " WHERE p.id = ? AND p.verification = 'published'", (person_id,)).fetchone()
         if not row:
@@ -127,22 +161,16 @@ def home(page: PageDep):
     categories = db.execute(
         "SELECT c.*, (SELECT count(*) FROM people p WHERE p.category_id = c.id AND p.verification = 'published') AS n"
         " FROM categories c WHERE c.active ORDER BY c.sort, c.id").fetchall()
-    names, laid = db.execute("SELECT count(*), coalesce(sum(flowers), 0) FROM people"
-                             " WHERE verification = 'published'").fetchone()
-    flowers = common_flowers(db)
-    stories, thanks = (db.execute("SELECT count(*)" + source).fetchone()[0] for source in (STORIES, THANKS))
-    regions, shapes, memorials, points = map_data(db)
-    totals = [("landmark", "nav.people", names, "/people"), ("flower-2", "count.flowers", laid + flowers, "#flowers"),
-              ("book-heart", "messages.title", stories + thanks, "/stories"),
-              ("map-pin", "map.memorials", len(memorials), "/map")]
+    total = db.execute("SELECT count(*) FROM people WHERE verification = 'published'").fetchone()[0]
+    _, shapes, _, points = map_data(db)
     return page.render(
-        "home.html", categories=categories, quotes=quotes_for(page), totals=[row for row in totals if row[2]], flowers=flowers,
-        recent=db.execute(PEOPLE.format(extra="") + " ORDER BY (SELECT max(id) FROM history h WHERE h.person_id = p.id"
-                          " AND h.action = 'published') DESC, p.id DESC LIMIT 14").fetchall(),
+        "home.html", categories=categories, quotes=quotes_for(page), total=total, flowers=common_flowers(db),
+        names=db.execute("SELECT id, name, birth, death, status FROM people WHERE verification = 'published'"
+                         " ORDER BY id * ? % 7919, id LIMIT ?", (today().toordinal() % 7918 + 1, NAMES_ON_THE_WALL)).fetchall(),
         dates=nearest_dates(db), now=today(),
         thanks=db.execute("SELECT *" + THANKS + " ORDER BY id DESC LIMIT 2").fetchall(),
-        stories=db.execute("SELECT m.*, p.name" + STORIES + " ORDER BY m.id DESC LIMIT 3").fetchall(),
-        shapes=shapes, points=points, regions=regions, memorials=memorials, width=MAP_WIDTH, height=MAP_HEIGHT)
+        stories=db.execute("SELECT m.*, p.name" + STORIES + " ORDER BY m.id DESC LIMIT 2").fetchall(),
+        shapes=shapes, points=points, width=MAP_WIDTH, height=MAP_HEIGHT)
 
 
 @router.get("/{lang}/people")
@@ -184,9 +212,7 @@ def render_person(page: Page, row, errors=None, values=None):
         memorials=db.execute("SELECT m.* FROM memorials m JOIN person_memorials x ON x.memorial_id = m.id"
                              " WHERE x.person_id = ? AND m.active ORDER BY m.id", (pid,)).fetchall(),
         documents=db.execute("SELECT * FROM documents WHERE person_id = ? AND published ORDER BY id", (pid,)).fetchall(),
-        shapes=db.execute("SELECT * FROM regions WHERE map_path <> '' ORDER BY sort").fetchall()
-        if row["region_id"] else [], width=MAP_WIDTH, height=MAP_HEIGHT,
-        others=db.execute(PEOPLE.format(extra="") + " AND p.category_id = ? AND p.id <> ? ORDER BY p.id > ?, p.id DESC LIMIT 5",
+        others=db.execute(PEOPLE.format(extra="") + " AND p.category_id = ? AND p.id <> ? ORDER BY p.id > ?, p.id DESC LIMIT 12",
                           (row["category_id"], pid, pid)).fetchall(),
         messages=db.execute("SELECT * FROM messages WHERE person_id = ? AND status = 'published'"
                             " ORDER BY id DESC LIMIT 200", (pid,)).fetchall(),

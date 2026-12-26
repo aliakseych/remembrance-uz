@@ -1,7 +1,6 @@
 [
  {
   "slug": "ww2",
-  "icon": "landmark",
   "sensitive": 0,
   "name": {
    "ru": "Вторая мировая война",
@@ -18,7 +17,6 @@
  },
  {
   "slug": "law-enforcement",
-  "icon": "shield",
   "sensitive": 0,
   "name": {
    "ru": "Правоохранительные органы",
@@ -35,7 +33,6 @@
  },
  {
   "slug": "military",
-  "icon": "flag",
   "sensitive": 0,
   "name": {
    "ru": "Военнослужащие",
@@ -52,7 +49,6 @@
  },
  {
   "slug": "rescuers",
-  "icon": "flame",
   "sensitive": 0,
   "name": {
    "ru": "Пожарные и спасатели",
@@ -69,7 +65,6 @@
  },
  {
   "slug": "medics",
-  "icon": "heart-pulse",
   "sensitive": 1,
   "name": {
    "ru": "Медицинские работники",
@@ -86,7 +81,6 @@
  },
  {
   "slug": "jadids",
-  "icon": "book-open",
   "sensitive": 1,
   "name": {
    "ru": "Джадиды и просветители",
@@ -103,7 +97,6 @@
  },
  {
   "slug": "repressed",
-  "icon": "flower-2",
   "sensitive": 1,
   "name": {
    "ru": "Жертвы репрессий",
@@ -120,7 +113,6 @@
  },
  {
   "slug": "afghanistan-chernobyl",
-  "icon": "ribbon",
   "sensitive": 0,
   "name": {
    "ru": "Афганистан и Чернобыль",

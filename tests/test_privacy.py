@@ -108,7 +108,7 @@ def test_visitor_key(a, b, same):
 
 VERSION_1 = """
 CREATE TABLE people (id INTEGER PRIMARY KEY);
-CREATE TABLE categories (id INTEGER PRIMARY KEY, slug TEXT, name TEXT);
+CREATE TABLE categories (id INTEGER PRIMARY KEY, slug TEXT, name TEXT, icon TEXT NOT NULL);
 CREATE TABLE messages (id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
     author TEXT NOT NULL, relation TEXT NOT NULL, text TEXT NOT NULL, lang TEXT NOT NULL, consent_text TEXT NOT NULL,
     status TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -117,7 +117,7 @@ CREATE TABLE quotes (id INTEGER PRIMARY KEY, text TEXT, lang TEXT, author TEXT, 
     source_url TEXT, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE texts (key TEXT, lang TEXT, value TEXT);
 INSERT INTO people VALUES (1);
-INSERT INTO categories VALUES (1, 'ww2', '{}');
+INSERT INTO categories VALUES (1, 'ww2', '{}', 'landmark');
 INSERT INTO messages VALUES (5, 1, 'A', 'B', 'Text', 'ru', 'Consent', 'published', '2026-01-02 03:04:05');
 INSERT INTO quotes VALUES (1, 'Q', 'ru', 'Шавкат Мирзиёев', '2026-05-08', '', 'https://example.org/', 1);
 PRAGMA user_version = 1;
