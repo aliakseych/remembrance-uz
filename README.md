@@ -47,6 +47,7 @@ docker compose exec web python -m scripts.load_test_data --remove   # delete
 - Photographs of the people remembered here are not published. A portrait next to a quote shows only the author of the quote, with the photographer's credit and licence.
 - Visitors can thank everyone at once or lay flowers for everyone; these messages go through the same review.
 - Files are uploaded only by the administrator and are served as they are, so remove ID numbers and photo metadata first.
+- The people list in the admin panel can set a legal basis, publish, unpublish or delete for every record found by the filters. Each action opens a review page first; records that may not be published stay drafts and are listed.
 - Names are stored per language. Missing spellings are produced automatically and can be overridden.
 
 Read [docs/legal.md](docs/legal.md) before a public launch. Fill in `operator.name` and `operator.contact` under «Тексты» in the admin panel.
@@ -72,4 +73,15 @@ The site keeps no access log. If the proxy does, limit how long it is stored: it
 
 ## Licences of bundled assets
 
-Inter: SIL Open Font License (`app/static/fonts/OFL-Inter.txt`). Remembrance Display is the Forum font, renamed as its licence requires, with the Uzbek letters ʻ and ʼ added: SIL Open Font License (`app/static/fonts/OFL-Forum.txt`). President's portrait (`seed/president.jpg`): Press Service of the President of the Republic of Uzbekistan / president.uz, CC BY-SA 4.0, credit in `seed/portraits.json`. Icons: Lucide, ISC. Region outlines: Natural Earth, public domain.
+Literata (text) and Remembrance Display, which is the Forum font, renamed as its licence requires, with the Uzbek letters ʻ and ʼ added: SIL Open Font License (`app/static/fonts/OFL-Literata.txt`, `app/static/fonts/OFL-Forum.txt`). President's portrait (`seed/president.jpg`): Press Service of the President of the Republic of Uzbekistan / president.uz, CC BY-SA 4.0, credit in `seed/portraits.json`. Region outlines: Natural Earth, public domain.
+
+Flowers (`app/static/img/`) are CC0 photographs, no attribution required:
+
+| File | Original | Changes |
+| --- | --- | --- |
+| `ledge*.webp` | [Alexei, PxHere 1634887](https://pxhere.com/en/photo/1634887) | toned, enlarged |
+| `tribute*.webp` | [rawpixel 6016624](https://www.rawpixel.com/image/6016624/photo-image-background-flower-public-domain) | toned, enlarged |
+| `carnation-1` to `-4.webp` | [rawpixel 5966588](https://www.rawpixel.com/image/5966588/pink-carnation-flowers) | cut out, pink made red, stems lengthened |
+| `carnation-5` to `-7.webp` | [rawpixel 5966323](https://www.rawpixel.com/image/5966323/yellow-carnation-flowers) | cut out, yellow made red, stems lengthened |
+| `field*.webp` | the same stems | composed into one picture |
+| `granite.webp` | generated noise | |
