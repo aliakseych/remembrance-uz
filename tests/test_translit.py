@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from app.i18n import LOCALES
@@ -12,9 +14,18 @@ from app.translit import cyrl_to_latn, fold, latn_to_cyrl, new_to_old, old_to_ne
     ("Isʼhoq", "Isʼhoq"),  # s and h are separate sounds
     ("tong", "tong"),
     ("https://example.org/shahar va shahar", "https://example.org/shahar va şahar"),
+    ("shahar (https://example.org/sh)", "şahar (https://example.org/sh)"),
+    ("shoh@choy.uz,\nshoh @shoh", "shoh@choy.uz,\nşoh @şoh"),
 ])
 def test_old_to_new(old, new):
     assert old_to_new(old) == new
+
+
+@pytest.mark.parametrize("text", ["@" * 50_000, "a@" * 50_000, "http://" * 10_000, " " * 50_000 + "@"])
+def test_long_input_is_converted_quickly(text):
+    started = time.perf_counter()
+    old_to_new(text)
+    assert time.perf_counter() - started < 2
 
 
 @pytest.mark.parametrize("new, old", [("ŞAHAR Şahar Çöl", "SHAHAR Shahar Choʻl"), ("Ğani", "Gʻani")])

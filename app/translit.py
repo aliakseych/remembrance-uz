@@ -14,15 +14,24 @@ TURNED = "\u02bb"  # ʻ, part of the old letters Oʻ and Gʻ
 _LOOKALIKES = "'`\u2018\u2019\u00b4\u02bb"
 _ANY = _LOOKALIKES + TUTUQ
 
-# Web and e-mail addresses must survive a script change untouched.
-_ADDRESS = re.compile(r"(https?://\S+|\S+@\S+\.\S+)")
+_ADDRESS_START = re.compile("https?://")
 
 
 def _outside_addresses(convert):
+    """Web and e-mail addresses must survive a script change untouched.
+
+    Works word by word: one pattern for whole addresses backtracks badly on long input.
+    """
+    def convert_word(word: str) -> str:
+        if url := _ADDRESS_START.search(word):
+            return convert(word[:url.start()]) + word[url.start():]
+        local, _, domain = word.partition("@")
+        return word if local and "." in domain[1:-1] else convert(word)
+
     def wrapper(text: str) -> str:
-        parts = _ADDRESS.split(text)
-        parts[::2] = [convert(p) for p in parts[::2]]
-        return "".join(parts)
+        if "@" not in text and "://" not in text:
+            return convert(text)
+        return "".join(map(convert_word, re.split(r"(\s+)", text)))
 
     wrapper.__doc__ = convert.__doc__
     return wrapper
