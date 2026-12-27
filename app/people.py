@@ -5,8 +5,9 @@ import re
 import sqlite3
 from datetime import date
 
+from . import photos
 from .db import dumps
-from .translit import UZBEK, fold, has_cyrillic, person_name, search_key
+from .translit import UZBEK, fold, has_cyrillic, person_name, search_key, sort_keys
 
 LOCALIZED = ("name", "rank", "unit", "cause", "bio")
 PLAIN = ("birth", "death", "status", "category_id", "region_id", "sources", "legal_basis", "legal_note")
@@ -89,7 +90,7 @@ def save(db: sqlite3.Connection, data: dict, person_id: int | None = None,
     sources as a list. New people are always drafts."""
     row = {f: dumps(data[f]) if f in LOCALIZED or f == "sources" else data[f] for f in FIELDS}
     row["search"] = search_key(data["name"])
-    row["sort_name"] = fold(person_name(data["name"], "uz_latn"))
+    row |= sort_keys(data["name"])
     if person_id is None:
         cols = ", ".join(row)
         person_id = db.execute(f"INSERT INTO people ({cols}) VALUES ({', '.join(':' + c for c in row)})", row).lastrowid
@@ -157,8 +158,10 @@ def set_legal(db, person_id: int, basis: str, note: str, replace: bool) -> bool:
 
 
 def delete(db, person_id: int, suggestions: bool) -> list[str]:
-    """Delete a record; returns names of its files, to be removed after the commit."""
-    files = [r[0] for r in db.execute("SELECT filename FROM documents WHERE person_id = ?", (person_id,))]
+    """Delete a record; returns its files inside the data folder, to be removed after the commit."""
+    files = ["documents/" + r[0] for r in db.execute("SELECT filename FROM documents WHERE person_id = ?", (person_id,))]
+    for row in db.execute("SELECT file FROM photos WHERE person_id = ?", (person_id,)):
+        files += photos.files(row["file"])
     if suggestions:
         db.execute("DELETE FROM suggestions WHERE person_id = ?", (person_id,))
     db.execute("DELETE FROM people WHERE id = ?", (person_id,))
@@ -172,9 +175,10 @@ def find_duplicate(db, name: dict, birth: str | None, death: str | None) -> int 
 
 
 def conditions(*, q: str = "", category: int | None = None, region: int | None = None, status: str = "",
-               year: str = "", medal: int | None = None, verification: str = "published",
-               legal: str = "") -> tuple[str, list]:
-    """WHERE clause over `people p` and its arguments. `legal`: missing or set."""
+               year: tuple | None = None, birth: tuple | None = None, medal: int | None = None,
+               ranks: list | None = None, verification: str = "published", legal: str = "") -> tuple[str, list]:
+    """WHERE clause over `people p` and its arguments. `year` of death and `birth` are the first and the
+    last year, `ranks` stored values as from matching_ranks(), `legal` is missing or set."""
     where, args = ["1"], []
     for column, value in (("verification", verification), ("category_id", category), ("region_id", region),
                           ("status", status)):
@@ -186,9 +190,13 @@ def conditions(*, q: str = "", category: int | None = None, region: int | None =
         args.append(medal)
     if legal:
         where.append("p.legal_basis = ''" if legal == "missing" else "p.legal_basis <> ''")
-    if year:
-        where.append("substr(p.death, 1, 4) = ?")
-        args.append(year)
+    for column, years in (("death", year), ("birth", birth)):
+        if years:
+            where.append(f"substr(p.{column}, 1, 4) BETWEEN ? AND ?")
+            args += years
+    if ranks is not None:
+        where.append(f"p.rank IN ({', '.join('?' * len(ranks))})")
+        args += ranks
     if q:
         # fold() leaves only letters and digits, so there are no LIKE wildcards to escape.
         words = fold(q).split()
@@ -197,18 +205,57 @@ def conditions(*, q: str = "", category: int | None = None, region: int | None =
     return " AND ".join(where), args
 
 
-def query(db, page: int = 1, size: int = PAGE_SIZE, **filters) -> tuple[list[sqlite3.Row], int]:
+def year_range(text: str) -> tuple[str, str] | None:
+    """First and last year out of "1943" or "1941-1945", None for anything else."""
+    match = re.fullmatch(r"(\d{4})(?:\s*[-–—]\s*(\d{4}))?", text.strip(), re.ASCII)
+    return tuple(sorted((match[1], match[2] or match[1]))) if match else None
+
+
+_SHORT_RANKS = {"ml": "mladshiy", "st": "starshiy", "gv": "gvardii"}
+
+
+def _rank_words(text: str) -> list[str]:
+    return [_SHORT_RANKS.get(word, word) for word in fold(text).split()]
+
+
+def ranks(db) -> list[str]:
+    """Stored ranks of published people, the most frequent first."""
+    return [r[0] for r in db.execute("SELECT rank FROM people WHERE verification = 'published' AND rank <> '{}'"
+                                     " GROUP BY rank ORDER BY count(*) DESC, rank")]
+
+
+def matching_ranks(db, text: str) -> list[str]:
+    """Stored ranks with every word of `text`, in any alphabet and with usual abbreviations."""
+    wanted = _rank_words(text)
+    return [stored for stored in ranks(db) if wanted and any(
+        all(any(w.startswith(q) for w in words) for q in wanted)
+        for words in map(_rank_words, json.loads(stored).values()))]
+
+
+SORTS = {"surname": ("surname", "given", "patronymic"), "first": ("given", "surname", "patronymic"),
+         "patronymic": ("patronymic", "surname", "given")}
+
+
+def order(sort: str = "surname", lang: str = "uz_latn") -> str:
+    """ORDER BY over `people p` in the alphabet of the language; an unknown part comes last."""
+    suffix = "_ru" if lang in ("ru", "uz_cyrl") else ""
+    first, *others = (f"p.{part}{suffix}" for part in SORTS[sort])
+    return ", ".join((f"{first} = ''", first, *others, "p.id"))
+
+
+def query(db, page: int = 1, size: int = PAGE_SIZE, sort: str = "surname", lang: str = "uz_latn",
+          **filters) -> tuple[list[sqlite3.Row], int]:
     """One page of people and the total number of matches; `filters` as in conditions()."""
     condition, args = conditions(**filters)
     total = db.execute(f"SELECT count(*) FROM people p WHERE {condition}", args).fetchone()[0]
-    rows = db.execute(f"{_DETAILED} WHERE {condition} ORDER BY p.sort_name, p.id LIMIT ? OFFSET ?",
+    rows = db.execute(f"{_DETAILED} WHERE {condition} ORDER BY {order(sort, lang)} LIMIT ? OFFSET ?",
                       (*args, size, (page - 1) * size)).fetchall()
     return rows, total
 
 
 _DETAILED = ("SELECT p.*, c.name AS category_name, c.slug AS category_slug, r.name AS region_name,"
-             " r.slug AS region_slug FROM people p JOIN categories c ON c.id = p.category_id"
-             " LEFT JOIN regions r ON r.id = p.region_id")
+             " r.slug AS region_slug, " + photos.COLUMNS + " FROM people p JOIN categories c ON c.id = p.category_id"
+             " LEFT JOIN regions r ON r.id = p.region_id LEFT JOIN photos ph ON ph.person_id = p.id AND NOT ph.hidden")
 
 
 def published(db, person_id: int) -> sqlite3.Row | None:

@@ -46,13 +46,27 @@
 </form>
 
 {% if p["id"] %}
+<section id="photo"><h2>Фотография</h2>
+{% if photo %}<div class="box"><a href="/admin/photos/{{ photo["id"] }}"><img class="thumb" src="/admin/photos/{{ photo["id"] }}" alt="{{ title }}"></a>
+<p>{% if photo["hidden"] %}<span class="tag">Скрыта</span> Импорт её не вернёт.{% elif not photo["free"] and not show_uncleared %}Не видна на сайте: лицензия не свободная, а показ таких снимков выключен (SHOW_UNCLEARED_PHOTOS).{% elif p["verification"] != "published" %}Появится на сайте вместе с записью.{% else %}<span class="tag">Видна на сайте</span>.{% endif %} Лицензия: {{ photo["license"] }}. Автор: {{ photo["credit"] or "не указан" }}. {% if photo["source_url"] %}<a href="{{ photo["source_url"] }}" rel="noopener noreferrer" target="_blank">Источник</a>{% endif %}</p>
+<form method="post" action="/admin/people/{{ p["id"] }}/photo" class="actions">{{ f.csrf(csrf) }}{% if photo["hidden"] %}{% if p["verification"] == "published" %}{{ f.confirm() }}{% endif %}<button class="button" name="action" value="show">Показать</button>{% else %}<button class="button" name="action" value="hide">Скрыть с сайта</button>{% endif %}<button class="button button--danger" name="action" value="delete" formnovalidate data-confirm="Удалить фотографию без возможности восстановления? Повторный импорт может её вернуть; чтобы этого не было, скройте её.">Удалить</button></form></div>{% endif %}
+<form method="post" action="/admin/people/{{ p["id"] }}/photo" enctype="multipart/form-data" class="box">{{ f.csrf(csrf) }}
+{{ f.input("file", "Снимок: JPEG, PNG или WebP до 10 МБ", "", "На снимке должен быть только этот человек. Метаданные удаляются, снимок уменьшается до 800 точек.", "file") }}
+<div class="cols">
+{{ f.input("credit", "Автор или владелец снимка", "", "Показывается рядом со снимком.") }}
+{{ f.input("source_url", "Страница, откуда взят снимок", "") }}
+{{ f.input("license", "Лицензия", "", "CC0, PD, CC BY 4.0, CC BY-SA 4.0. Если неизвестна, оставьте пустой: снимок будет виден, только когда включён показ таких снимков.") }}
+</div>
+{% if p["verification"] == "published" %}{{ f.confirm() }}{% endif %}
+<button class="button" name="action" value="upload">{{ "Заменить фотографию" if photo else "Добавить фотографию" }}</button></form></section>
+
 <section id="documents"><h2>Документы</h2>
 {% for d in documents %}<div class="box"><p><a href="/admin/documents/{{ d["id"] }}">{{ d["title"]|ru_name }}</a>{% if d["published"] %} <span class="tag">Опубликован</span>{% endif %}<br><span class="muted">{{ d["rights_note"] }}</span></p>
 <form method="post" action="/admin/documents/{{ d["id"] }}" class="actions">{{ f.csrf(csrf) }}{% if d["published"] %}<button class="button" name="action" value="hide">Скрыть</button>{% else %}{{ f.confirm() }}<button class="button" name="action" value="publish">Опубликовать</button>{% endif %}<button class="button button--danger" name="action" value="delete" formnovalidate data-confirm="Удалить документ без возможности восстановления?">Удалить</button></form></div>{% endfor %}
 <form method="post" action="/admin/people/{{ p["id"] }}/documents" enctype="multipart/form-data" class="box">{{ f.csrf(csrf) }}
 {{ f.localized("title", "Название документа", "{}") }}
 {{ f.input("rights_note", "На каком праве публикуется", "", "Например: семейный архив, согласие от 01.02.2026. Показывается на сайте.") }}
-{{ f.input("file", "Скан: JPEG, PNG, WebP или PDF до 10 МБ", "", "Закройте номера документов, адреса и данные других людей. Фотографии людей не загружайте. Файл публикуется как есть, вместе с метаданными.", "file") }}
+{{ f.input("file", "Скан: JPEG, PNG, WebP или PDF до 10 МБ", "", "Закройте номера документов, адреса и данные других людей. Фотографию самого человека добавьте выше. Файл публикуется как есть, вместе с метаданными.", "file") }}
 <button class="button">Добавить документ</button></form></section>
 
 <section id="history"><h2>История</h2><p class="muted">Если в старых значениях или в пояснении остались сведения, которые нужно удалить, сотрите их здесь.</p><div class="scroll"><table><thead><tr><th>Когда (UTC)</th><th>Действие</th><th>Что изменилось</th><th>На сайте</th><th></th></tr></thead><tbody>

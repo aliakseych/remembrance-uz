@@ -10,7 +10,7 @@ from starlette.datastructures import FormData, UploadFile
 from . import i18n, people
 from .db import connect
 from .security import visitor_key
-from .translit import person_name
+from .translit import name_parts, person_name
 
 STATIC = FilePath(__file__).parent / "static"
 # Cache-busting tag for the stylesheet, script and pictures.
@@ -20,7 +20,15 @@ templates = Jinja2Templates(FilePath(__file__).parent / "templates")
 templates.env.trim_blocks = templates.env.lstrip_blocks = True
 templates.env.globals.update(asset_version=ASSET_VERSION, LABELS=i18n.LABELS, SLUG_OF=i18n.SLUG_OF,
                              HTML_LANG=i18n.HTML_LANG)
-templates.env.filters.update(fromjson=json.loads, ru_name=people.display_name, name_in=person_name)
+templates.env.filters.update(fromjson=json.loads, ru_name=people.display_name, name_in=person_name, name_parts=name_parts)
+
+
+def dotted(value: str | None) -> str:
+    """'1943-05-09' as 09.05.1943, for tables."""
+    return ".".join(reversed((value or "").split("-")))
+
+
+templates.env.filters["dotted"] = dotted
 
 
 def get_db(request: Request):

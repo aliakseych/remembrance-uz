@@ -7,6 +7,7 @@ as a letter, its spelling does not change.
 """
 import re
 import unicodedata
+from typing import NamedTuple
 
 TUTUQ = "\u02bc"  # ʼ
 TURNED = "\u02bb"  # ʻ, part of the old letters Oʻ and Gʻ
@@ -206,3 +207,60 @@ def search_key(values: dict) -> str:
     spellings.append(uz_cyrl_to_ru(person_name(values, "uz_cyrl")))  # "ru" itself may be stored with Ў or Қ
     words = {w for spelling in spellings for w in fold(spelling).split()}
     return " " + " ".join(sorted(words))
+
+
+class NameParts(NamedTuple):
+    """Parts of one spelling of a name; an unknown part is empty."""
+    surname: str
+    given: str
+    patronymic: str
+
+
+# Matched against fold(), where every alphabet looks the same.
+_SURNAME = re.compile("(ov|ev|ova|eva|skiy|skaya)$")
+_PATRONYMIC = re.compile("(ovich|evich|ich|(ov|ev)a?na|ichna)$")
+_CHILD_OF = re.compile("(ogli|ogly|ugli|ugly|uli|kizi|kyzy)$")  # "Olim oʻgʻli", also in one word
+_GIVEN = {"yakov", "lev"}
+
+
+def name_parts(values: dict, lang: str) -> NameParts:
+    """Split a name whichever way round it was written: records came from lists that put
+    the surname first and from texts that put it last."""
+    words = person_name(values, lang).split()
+    if len(words) < 2:
+        return NameParts(words[0] if words else "", "", "")
+    keys = [fold(w).replace(" ", "") for w in words]
+
+    def is_surname(i):
+        return keys[i] not in _GIVEN and bool(_SURNAME.search(keys[i]))
+
+    def ordered(rest: range, patronymic: str = "") -> NameParts:
+        first, last = is_surname(rest[0]), is_surname(rest[-1])
+        # Undecided two-word names: Uzbek texts put the given name first, Russian lists the surname.
+        texts = len(words) == 2 and any(values.get(code) for code in UZBEK)
+        if len(rest) > 1 and (last and not first or first == last and texts):
+            return NameParts(words[rest[-1]], " ".join(words[rest[0]:rest[-1]]), patronymic)
+        return NameParts(words[rest[0]], " ".join(words[rest[0] + 1:rest[-1] + 1]), patronymic)
+
+    for i in range(len(words) - 1, 0, -1) if len(words) > 2 else ():
+        child = _CHILD_OF.search(keys[i])
+        if not child and not _PATRONYMIC.search(keys[i]):
+            continue
+        start = i - 1 if child and child[0] == keys[i] else i
+        patronymic = " ".join(words[start:i + 1])
+        if start and i + 1 < len(words):
+            return NameParts(" ".join(words[i + 1:]), " ".join(words[:start]), patronymic)
+        if start:
+            return ordered(range(start), patronymic)
+    if len(words) == 3 and is_surname(0) and is_surname(2):
+        return NameParts(*words)
+    return ordered(range(len(words)))
+
+
+def sort_keys(values: dict) -> dict:
+    """Columns of people to sort by: each part in Latin and in Cyrillic letters."""
+    keys = {}
+    for lang, suffix in (("uz_latn", ""), ("ru", "_ru")):
+        for part, text in name_parts(values, lang)._asdict().items():
+            keys[part + suffix] = re.sub(f"[{_ANY}]", "", text.lower()).replace("ё", "е")
+    return keys

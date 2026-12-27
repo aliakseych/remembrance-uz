@@ -14,6 +14,7 @@ class Settings:
     admin_username: str = ""
     admin_password: str = ""
     cookie_secure: bool = True
+    show_uncleared_photos: bool = False
     seed_dir: Path = ROOT / "seed"
 
     @property
@@ -23,6 +24,10 @@ class Settings:
     @property
     def documents_dir(self) -> Path:
         return self.data_dir / "documents"
+
+    @property
+    def photos_dir(self) -> Path:
+        return self.data_dir / "photos"
 
     @property
     def admin_enabled(self) -> bool:
@@ -49,4 +54,5 @@ def load_settings() -> Settings:
         admin_username=os.environ.get("ADMIN_USERNAME", ""),
         admin_password=os.environ.get("ADMIN_PASSWORD", ""),
         cookie_secure=os.environ.get("COOKIE_SECURE", "true").lower() != "false",
+        show_uncleared_photos=os.environ.get("SHOW_UNCLEARED_PHOTOS", "false").lower() == "true",
     )

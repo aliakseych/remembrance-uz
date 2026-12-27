@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import people
 from .domains import DOCS_HOSTS, api_title, host_name
@@ -48,6 +48,13 @@ class Category(Count):
     description: Text
 
 
+class Photo(BaseModel):
+    url: str
+    license: str
+    credit: str
+    source_url: str
+
+
 class PersonSummary(BaseModel):
     id: int
     name: Text
@@ -58,6 +65,7 @@ class PersonSummary(BaseModel):
     status: Literal["fallen", "veteran"]
     category: Reference
     region: Reference | None
+    photo: Photo | None = Field(description="Only a photograph under a free licence")
     url: str
 
 
@@ -142,11 +150,14 @@ def _page_url(request: Request) -> str:
 
 
 def _summary(row: sqlite3.Row, url: str) -> dict:
+    site = url.rpartition("/")[0]
     return {
         "id": row["id"], "name": json.loads(row["name"]), "rank": json.loads(row["rank"]),
         "unit": json.loads(row["unit"]), "birth": row["birth"], "death": row["death"], "status": row["status"],
         "category": {"slug": row["category_slug"], "name": json.loads(row["category_name"])},
         "region": row["region_slug"] and {"slug": row["region_slug"], "name": json.loads(row["region_name"])},
+        "photo": {"url": f"{site}/photo/large/{row['photo_id']}.webp", "license": row["photo_license"],
+                  "credit": row["photo_credit"], "source_url": row["photo_source"]} if row["photo_free"] else None,
         "url": f"{url}/person/{row['id']}",
     }
 
@@ -174,7 +185,7 @@ def list_people(
             unknown = unknown or not row
             ids[name] = row and row["id"]
     rows, total = ([], 0) if unknown else people.query(
-        db, page=page, size=per_page, q=q.strip(), status=status or "", year=str(year or ""), **ids)
+        db, page=page, size=per_page, q=q.strip(), status=status or "", year=year and (str(year), str(year)), **ids)
     url = _page_url(request)
     return {"total": total, "page": page, "per_page": per_page, "pages": -(-total // per_page),
             "items": [_summary(r, url) for r in rows]}

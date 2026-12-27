@@ -5,8 +5,9 @@ import sqlite3
 from pathlib import Path
 
 from .config import ROOT, Settings
+from .translit import sort_keys
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -26,6 +27,7 @@ def dumps(value) -> str:
 def init(settings: Settings) -> None:
     """Create and seed the database on first start, upgrade an older one."""
     settings.documents_dir.mkdir(parents=True, exist_ok=True)
+    settings.photos_dir.mkdir(exist_ok=True)
     db = connect(settings.db_path)
     try:
         db.execute("PRAGMA journal_mode = WAL")
@@ -47,6 +49,11 @@ def init(settings: Settings) -> None:
                     _describe_categories(db)
                     _seed_quotes(db, settings, "/9187")  # added to the seed together with version 2
                     _seed_portraits(db, settings)
+                if number == 4:
+                    for person_id, name in db.execute("SELECT id, name FROM people").fetchall():
+                        keys = sort_keys(json.loads(name))
+                        db.execute(f"UPDATE people SET {', '.join(f'{k} = :{k}' for k in keys)} WHERE id = :id",
+                                   keys | {"id": person_id})
                 db.execute(f"PRAGMA user_version = {number}")
     finally:
         db.close()

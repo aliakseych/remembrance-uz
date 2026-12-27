@@ -9,10 +9,10 @@ from typing import Annotated
 from urllib.parse import parse_qsl, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.datastructures import FormData, UploadFile
 
-from . import csv_import, i18n, people
+from . import csv_import, i18n, people, photos
 from .db import dumps
 from .public import document_response
 from .security import SESSION_COOKIE, SESSION_SECONDS
@@ -29,7 +29,9 @@ LEGAL_BASIS_LABELS = {"": "Не указано", "heirs_consent": "Соглас�
 VERIFICATION_LABELS = {"draft": "Черновик", "verified": "Проверено", "published": "Опубликовано"}
 ACTION_LABELS = {"created": "Создано", "imported": "Импортировано", "suggested": "Создано из заявки",
                  "updated": "Изменено", "draft": "Возвращено в черновики", "verified": "Проверено",
-                 "published": "Опубликовано", "unpublished": "Снято с публикации", "document": "Документ опубликован"}
+                 "published": "Опубликовано", "unpublished": "Снято с публикации", "document": "Документ опубликован",
+                 "photo": "Фотография добавлена", "photo_shown": "Фотография показана",
+                 "photo_hidden": "Фотография скрыта", "photo_deleted": "Фотография удалена"}
 FIELD_LABELS = {"name": "Имя", "rank": "Звание или должность", "unit": "Место службы или работы",
                 "cause": "Обстоятельства гибели", "bio": "Биография", "birth": "Дата рождения",
                 "death": "Дата смерти", "status": "Статус", "category_id": "Категория", "region_id": "Регион",
@@ -165,7 +167,7 @@ def people_filters(values) -> dict:
 @router.get("/people")
 def people_list(admin: AdminDep, p: str = "1"):
     filters, number = people_filters(admin.request.query_params), max(1, to_int(p) or 1)
-    rows, total = people.query(admin.db, page=number, size=ADMIN_PAGE_SIZE, **filters)
+    rows, total = people.query(admin.db, page=number, size=ADMIN_PAGE_SIZE, lang="ru", **filters)
     return admin.render("people.html", people=rows, total=total, page_number=number, filters=filters,
                         pages=max(1, -(-total // ADMIN_PAGE_SIZE)), actions=BULK_ACTIONS, legal_filter=LEGAL_FILTER,
                         base_query=urlencode({k: v for k, v in filters.items() if v}),
@@ -190,7 +192,7 @@ def people_bulk_review(admin: AdminDep, form: AdminForm):
         ids = [i for i in map(to_int, form.getlist("id")) if i]
         condition, args = f"p.id IN ({', '.join('?' * len(ids))})", ids
     rows = admin.db.execute(f"SELECT id, name, birth, death, verification, legal_basis FROM people p WHERE {condition}"
-                            " ORDER BY sort_name, id", args).fetchall()
+                            f" ORDER BY {people.order(lang='ru')}", args).fetchall()
     if not rows:
         raise HTTPException(400, "Не выбрано ни одной записи")
     return render_review(admin, action, rows, urlencode({k: v for k, v in filters.items() if v}))
@@ -209,8 +211,8 @@ def people_bulk(admin: AdminDep, form: AdminForm):
         raise HTTPException(400, NOT_CONFIRMED)
     # The review page sends one comma-separated field: a form has a limit on the number of fields.
     ids = {i for value in form.getlist("id") for i in map(to_int, str(value).split(",")) if i}
-    rows = [r for r in admin.db.execute("SELECT id, name, birth, death, verification, legal_basis FROM people"
-                                        " ORDER BY sort_name, id") if r["id"] in ids]
+    rows = [r for r in admin.db.execute("SELECT id, name, birth, death, verification, legal_basis FROM people p"
+                                        f" ORDER BY {people.order(lang='ru')}") if r["id"] in ids]
     back = urlencode({k: v for k, v in people_filters(dict(parse_qsl(text_field(form, "back")))).items() if v})
     basis, note = text_field(form, "legal_basis"), text_field(form, "legal_note")
     if action == "legal" and (basis not in people.LEGAL_BASES or not basis or not note):
@@ -230,15 +232,10 @@ def people_bulk(admin: AdminDep, form: AdminForm):
                 problems = people.set_verification(db, row["id"], action)
             if problems:
                 failed.append((row["id"], people.display_name(row["name"]), problems))
-    remove_files(admin, files)
+    photos.remove(admin.request.app.state.settings.data_dir, files)
     if failed:
         return admin.render("bulk_failed.html", 422, failed=failed, changed=len(rows) - len(failed), back=back)
     return go(f"/people?{back}&done=bulk" if back else "/people?done=bulk")
-
-
-def remove_files(admin: Admin, names: list[str]) -> None:
-    for name in names:
-        (admin.request.app.state.settings.documents_dir / name).unlink(missing_ok=True)
 
 
 def person_form(admin: Admin, person, *, errors=None, status_code=200, medals=None, memorials=None, note=""):
@@ -253,6 +250,8 @@ def person_form(admin: Admin, person, *, errors=None, status_code=200, medals=No
         categories=db.execute("SELECT * FROM categories ORDER BY sort, id").fetchall(),
         regions=db.execute("SELECT * FROM regions ORDER BY sort, id").fetchall(),
         problems=people.publish_problems(db, pid) if pid else [],
+        photo=db.execute("SELECT * FROM photos WHERE person_id = ?", (pid,)).fetchone(),
+        show_uncleared=admin.request.app.state.settings.show_uncleared_photos,
         documents=db.execute("SELECT * FROM documents WHERE person_id = ? ORDER BY id", (pid,)).fetchall(),
         history=db.execute("SELECT * FROM history WHERE person_id = ? ORDER BY id DESC", (pid,)).fetchall())
 
@@ -357,7 +356,7 @@ def person_state(admin: AdminDep, form: AdminForm, person_id: Id):
 def person_delete(admin: AdminDep, form: AdminForm, person_id: Id):
     with admin.db as db:
         files = people.delete(db, person_id, bool(form.get("suggestions")))
-    remove_files(admin, files)
+    photos.remove(admin.request.app.state.settings.data_dir, files)
     return go("/people?done=deleted")
 
 
@@ -435,6 +434,54 @@ def document_change(admin: AdminDep, form: AdminForm, document_id: Id):
     if action == "delete":
         (admin.request.app.state.settings.documents_dir / row["filename"]).unlink(missing_ok=True)
     return go(f"/people/{row['person_id']}?done=saved#documents")
+
+
+# Photograph of a person
+
+@router.get("/photos/{photo_id}")
+def photo_view(admin: AdminDep, photo_id: Id):
+    """Also of drafts and hidden ones, unlike the public address."""
+    row = admin.one("SELECT file FROM photos WHERE id = ?", photo_id)
+    return FileResponse(admin.request.app.state.settings.photos_dir / f"{row['file']}-large.webp")
+
+
+@router.post("/people/{person_id}/photo")
+def photo_change(admin: AdminDep, form: AdminForm, person_id: Id):
+    person, action = load_person(admin, person_id), text_field(form, "action")
+    settings, db = admin.request.app.state.settings, admin.db
+    makes_public = action in ("upload", "show") and person["verification"] == "published"
+    errors = [NOT_CONFIRMED] if makes_public and not form.get("confirmed") else []
+    if action == "upload" and not errors:
+        values = {f: text_field(form, f) for f in ("source_url", "license", "credit")}
+        try:
+            content, _ = read_image(form, "file")
+            if not content:
+                raise ValueError("выберите файл")
+            if not values["credit"] or len(values["credit"]) > photos.CREDIT_LIMIT:
+                raise ValueError(f"укажите автора или владельца снимка, не больше {photos.CREDIT_LIMIT} знаков")
+            if not re.fullmatch(r"https?://[^\s/]+\S*|", values["source_url"]):
+                raise ValueError("адрес источника должен начинаться с https://")
+            values["license"] = values["license"] or "unclear"
+            photos.store(db, settings.data_dir, person_id, content, **values)
+            with db:
+                people.record(db, person_id, "photo", note=values["source_url"])
+        except ValueError as e:
+            errors.append(f"Фотография: {e}.")
+    if errors:
+        return person_form(admin, person, errors=errors, status_code=422)
+    if action != "upload":
+        row = admin.one("SELECT * FROM photos WHERE person_id = ?", person_id)
+        with db:
+            if action == "delete":
+                db.execute("DELETE FROM photos WHERE id = ?", (row["id"],))
+            elif action in ("show", "hide"):
+                db.execute("UPDATE photos SET hidden = ? WHERE id = ?", (action == "hide", row["id"]))
+            else:
+                raise HTTPException(400, "Неизвестное действие")
+            people.record(db, person_id, {"delete": "photo_deleted", "show": "photo_shown", "hide": "photo_hidden"}[action])
+        if action == "delete":
+            photos.remove(settings.data_dir, photos.files(row["file"]))
+    return go(f"/people/{person_id}?done=saved#photo")
 
 
 # Review queue
@@ -627,7 +674,7 @@ ENTITIES = {
     "portraits": Entity("Портреты", "id", (
         Field("name", "Кто на снимке", "localized", True),
         Field("filename", "Снимок", "image", True,
-              hint="JPEG, PNG или WebP до 10 МБ. Только автор цитаты: снимки людей, чью память хранит сайт, не публикуются."),
+              hint="JPEG, PNG или WebP до 10 МБ. Только автор цитаты: фотографию человека, чью память хранит сайт, добавьте в его записи."),
         Field("credit", "Автор снимка и источник", required=True, hint="Показывается рядом со снимком."),
         Field("license", "Лицензия или разрешение", required=True, hint="Например, CC BY-SA 4.0"),
         Field("license_url", "Текст лицензии", "url"), Field("source_url", "Страница снимка", "url", True),

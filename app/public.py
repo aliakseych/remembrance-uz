@@ -1,15 +1,16 @@
 """Public pages: /{uz|uz-cyrl|uz-new|ru|en}/..."""
 import calendar
+import gzip
 import json
 from datetime import date
-from typing import Annotated, NamedTuple
+from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.datastructures import FormData
 
-from . import i18n, people
+from . import i18n, people, photos
 from .db import dumps
 from .i18n import Translator
 from .security import lay_flower, today
@@ -67,6 +68,7 @@ class Page:
         if lang not in i18n.SLUGS:
             raise HTTPException(404)
         self.request, self.db = request, db
+        self.settings = request.app.state.settings
         self.t = Translator(db, i18n.SLUGS[lang])
 
     def render(self, template: str, status_code: int = 200, **context):
@@ -80,7 +82,7 @@ class Page:
             }, status_code=status_code)
         if self.request.cookies.get("lang") != self.t.slug:
             response.set_cookie("lang", self.t.slug, max_age=31536000, samesite="lax", httponly=True,
-                                secure=self.request.app.state.settings.cookie_secure)
+                                secure=self.settings.cookie_secure)
         return response
 
     def url(self, path: str) -> str:
@@ -173,23 +175,99 @@ def home(page: PageDep):
 
 @router.get("/{lang}/people")
 def people_list(page: PageDep, q: str = "", category: str = "", region: str = "", status: str = "",
-                year: str = "", p: str = "1"):
-    q = q.strip()[:100]
+                year: str = "", birth: str = "", medal: str = "", rank: str = "", sort: str = "surname",
+                view: str = "list", p: str = "1"):
+    q, rank = q.strip()[:100], rank.strip()[:100]
     categories, regions = page.categories(), page.regions()
+    medals = [m for m in people.counted(page.db, "medals") if m["n"]]
     chosen = {name: next((r for r in rows if r["slug"] == slug), None)
-              for name, rows, slug in (("category", categories, category), ("region", regions, region))}
+              for name, rows, slug in (("category", categories, category), ("region", regions, region),
+                                    ("medal", medals, medal))}
     status = status if status in people.STATUSES else ""
-    year = year if to_int(year) else ""
+    years = {"year": people.year_range(year), "birth": people.year_range(birth)}
+    sort = sort if sort in people.SORTS else "surname"
     number = max(1, to_int(p) or 1)
     rows, total = people.query(
-        page.db, q=q, category=chosen["category"] and chosen["category"]["id"],
-        region=chosen["region"] and chosen["region"]["id"], status=status, year=year, page=number)
-    filters = {k: v for k, v in (("q", q), ("category", category if chosen["category"] else ""),
-                                 ("region", region if chosen["region"] else ""), ("status", status),
-                                 ("year", year)) if v}
+        page.db, page=number, sort=sort, lang=page.t.lang, q=q, status=status, **years,
+        ranks=people.matching_ranks(page.db, rank) if rank else None,
+        **{name: row and row["id"] for name, row in chosen.items()})
+    filters = {"q": q, "status": status, "rank": rank} | {k: row and row["slug"] for k, row in chosen.items()} | {
+        k: value and "-".join(dict.fromkeys(value)) for k, value in years.items()}
+    filters = {k: v for k, v in filters.items() if v}
+    shape = {k: v for k, v, default in (("sort", sort, "surname"), ("view", view, "list"))
+             if v != default and v in ("table", *people.SORTS)}
+    medals_of = {}
+    if shape.get("view") and rows:
+        for person_id, name in page.db.execute(
+                "SELECT x.person_id, m.name FROM person_medals x JOIN medals m ON m.id = x.medal_id"
+                f" WHERE x.person_id IN ({', '.join('?' * len(rows))}) ORDER BY m.sort", [r["id"] for r in rows]):
+            medals_of.setdefault(person_id, []).append(name)
     return page.render("people.html", people=rows, total=total, page_number=number,
-                       pages=max(1, -(-total // people.PAGE_SIZE)), filters=filters, base_query=urlencode(filters),
+                       pages=max(1, -(-total // people.PAGE_SIZE)), filters=filters, shape=shape, sort=sort,
+                       base_query=urlencode(filters | shape), medals_of=medals_of, medals=medals,
+                       address=lambda **change: "?" + urlencode({k: v for k, v in (filters | shape | change).items() if v}),
+                       ranks=dict.fromkeys(page.t.content(r).text for r in people.ranks(page.db)),
                        categories=categories, regions=regions, category=chosen["category"])
+
+
+PHOTOS = (" FROM photos ph JOIN people p ON p.id = ph.person_id JOIN categories c ON c.id = p.category_id"
+          " WHERE p.verification = 'published' AND NOT ph.hidden AND (ph.free OR ?)")
+PHOTOS_PER_PAGE = 96
+
+
+def photo_filter(page: Page, category: str) -> tuple[str, list]:
+    """FROM and WHERE of the public photographs of a category, or of all."""
+    args = [page.settings.show_uncleared_photos]
+    return (PHOTOS + " AND c.slug = ?", [*args, category]) if category else (PHOTOS, args)
+
+
+@router.get("/{lang}/photos")
+def photo_wall(page: PageDep, category: str = "", p: str = "1"):
+    db, number = page.db, max(1, to_int(p) or 1)
+    everything, args = photo_filter(page, "")
+    categories = db.execute(f"SELECT c.slug, c.name, count(*) AS n{everything} GROUP BY c.id ORDER BY c.sort, c.id",
+                            args).fetchall()
+    if category not in [c["slug"] for c in categories]:
+        category = ""
+    chosen, args = photo_filter(page, category)
+    total = db.execute("SELECT count(*)" + chosen, args).fetchone()[0]
+    rows = db.execute(f"SELECT p.id, p.name, ph.id AS photo_id{chosen} ORDER BY {people.order(lang=page.t.lang)}"
+                      " LIMIT ? OFFSET ?", (*args, PHOTOS_PER_PAGE, (number - 1) * PHOTOS_PER_PAGE)).fetchall()
+    return page.render("photos.html", people=rows, total=total, everyone=sum(c["n"] for c in categories),
+                       categories=categories, category=category, page_number=number,
+                       pages=max(1, -(-total // PHOTOS_PER_PAGE)),
+                       base_query=urlencode({"category": category} if category else {}))
+
+
+@router.get("/{lang}/photos.json")
+def photo_wall_data(page: PageDep, category: str = ""):
+    """Everyone on the wall as [person, photograph, name], for the zoomable grid."""
+    chosen, args = photo_filter(page, category)
+    rows = page.db.execute(f"SELECT p.id, ph.id, p.name{chosen} ORDER BY {people.order(lang=page.t.lang)}", args)
+    body, headers = dumps([[pid, photo_id, page.t.name(name)] for pid, photo_id, name in rows]).encode(), {}
+    if "gzip" in page.request.headers.get("accept-encoding", ""):
+        body, headers = gzip.compress(body, 5), {"Content-Encoding": "gzip"}
+    return Response(body, media_type="application/json", headers=headers | {"Vary": "Accept-Encoding"})
+
+
+@router.get("/{lang}/photos/{person_id}")
+def photo_card(page: PageDep, person_id: Id):
+    """What opens over the wall: who this was."""
+    row = page.person(person_id)
+    if not photos.is_public(row, page.settings):
+        raise HTTPException(404)
+    return page.render("photo_card.html", p=row)
+
+
+@router.get("/photo/{size}/{photo_id}.webp")
+def photo_file(request: Request, size: Literal["small", "medium", "large"], photo_id: Id, db=Depends(get_db)):
+    settings = request.app.state.settings
+    row = db.execute("SELECT ph.file" + PHOTOS + " AND ph.id = ?", (settings.show_uncleared_photos, photo_id)).fetchone()
+    if not row:
+        raise HTTPException(404)
+    # Private: a shared cache would go on serving a photograph that was taken down.
+    return FileResponse(settings.photos_dir / f"{row['file']}-{size}.webp",
+                        headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/{lang}/person/{person_id}")
@@ -204,7 +282,7 @@ def render_person(page: Page, row, errors=None, values=None):
          "fields": ", ".join(page.t("field." + f) for f in json.loads(h["fields"]) if not f.startswith("legal"))}
         for h in db.execute("SELECT * FROM history WHERE person_id = ? AND public ORDER BY id DESC", (pid,))]
     return page.render(
-        "person.html", 422 if errors else 200, p=row, sources=json.loads(row["sources"]),
+        "person.html", 422 if errors else 200, p=row, has_photo=photos.is_public(row, page.settings), sources=json.loads(row["sources"]),
         medals=people.medals_of(db, pid), memorials=people.memorials_of(db, pid),
         documents=people.documents_of(db, pid),
         others=db.execute(PEOPLE.format(extra="") + " AND p.category_id = ? AND p.id <> ? ORDER BY p.id > ?, p.id DESC LIMIT 12",
@@ -240,7 +318,7 @@ def portrait(page: PageDep, portrait_id: Id):
     row = page.db.execute("SELECT filename FROM portraits WHERE id = ? AND active", (portrait_id,)).fetchone()
     if not row:
         raise HTTPException(404)
-    return FileResponse(page.request.app.state.settings.documents_dir / row["filename"],
+    return FileResponse(page.settings.documents_dir / row["filename"],
                         headers={"Cache-Control": "public, max-age=3600"})
 
 

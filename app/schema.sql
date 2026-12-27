@@ -56,12 +56,34 @@ CREATE TABLE people (
         CHECK (legal_basis IN ('', 'heirs_consent', 'own_consent', 'official_publication')),
     legal_note TEXT NOT NULL DEFAULT '',
     search TEXT NOT NULL,
-    sort_name TEXT NOT NULL,
+    -- Parts of the name to sort by, empty if unknown: Latin spelling, then Russian.
+    surname TEXT NOT NULL DEFAULT '',
+    given TEXT NOT NULL DEFAULT '',
+    patronymic TEXT NOT NULL DEFAULT '',
+    surname_ru TEXT NOT NULL DEFAULT '',
+    given_ru TEXT NOT NULL DEFAULT '',
+    patronymic_ru TEXT NOT NULL DEFAULT '',
     flowers INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX people_list ON people (verification, category_id, region_id);
+
+-- One photograph of a person. Hidden rows stay, so that an import does not bring back what was taken down.
+-- Ids are never reused: browsers cache pictures by id.
+CREATE TABLE photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id INTEGER NOT NULL UNIQUE REFERENCES people(id) ON DELETE CASCADE,
+    file TEXT NOT NULL,  -- name in data/photos without size and suffix, see app/photos.py
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    source_url TEXT NOT NULL DEFAULT '',
+    license TEXT NOT NULL,  -- 'unclear' if the source does not state it
+    free INTEGER NOT NULL,  -- the licence lets anyone publish the photograph
+    credit TEXT NOT NULL DEFAULT '',
+    hidden INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE person_medals (
     person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -127,7 +149,7 @@ CREATE TABLE suggestions (
 );
 CREATE INDEX suggestions_status ON suggestions (status);
 
--- Photographs shown next to quotes. Never of the people remembered on the site.
+-- Photographs shown next to quotes. Those of the people remembered on the site are in photos.
 CREATE TABLE portraits (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL CHECK (json_valid(name)),
