@@ -37,9 +37,9 @@ async function build() {
   }
 
   function tile(i) {
-    const [person, photo, name] = people[i], { x, y } = place(i), link = document.createElement("a"), image = new Image();
+    const [person, photo, name, living] = people[i], { x, y } = place(i), link = document.createElement("a"), image = new Image();
     const pixels = grid.w * devicePixelRatio, size = pixels > 480 ? "large" : pixels > 150 ? "medium" : "small";
-    link.className = "face";
+    link.className = living ? "face framed" : "face framed mourn";
     link.href = personPage + person;
     link.dataset.id = person;
     link.dataset.index = i;

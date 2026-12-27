@@ -1,6 +1,6 @@
 {% import "ui.html" as ui %}
 {% set name = t.name(p["name"]) %}
-<img class="card__photo" src="/photo/large/{{ p["photo_id"] }}.webp" width="{{ p["photo_width"] }}" height="{{ p["photo_height"] }}" alt="">
+<div class="card__portrait {{ ui.frame(p) }}"><img class="card__photo" src="/photo/large/{{ p["photo_id"] }}.webp" width="{{ p["photo_width"] }}" height="{{ p["photo_height"] }}" alt=""></div>
 <div class="card__text">
   <p class="card__kind">{{ ui.category_icon(p["category_slug"]) }}<span>{{ ui.say(t.content(p["category_name"]), t) }}{% if p["status"] == "veteran" %}, {{ t("status.veteran")|lower }}{% endif %}</span></p>
   <h2 id="card-name" tabindex="-1">{{ name }}</h2>

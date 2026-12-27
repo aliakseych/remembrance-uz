@@ -12,7 +12,7 @@
   {% if p["birth"] or p["death"] %}<p class="person__years">{{ ui.years(p) }}</p>{% endif %}
   </div>
   {% if has_photo %}
-  <figure class="person__photo"><img src="/photo/large/{{ p["photo_id"] }}.webp" width="{{ p["photo_width"] }}" height="{{ p["photo_height"] }}" alt="{{ name }}"><figcaption class="photo-credit">{{ ui.photo_credit(p, t) }}</figcaption></figure>
+  <figure class="person__photo"><span class="{{ ui.frame(p) }}"><img src="/photo/large/{{ p["photo_id"] }}.webp" width="{{ p["photo_width"] }}" height="{{ p["photo_height"] }}" alt="{{ name }}"></span><figcaption class="photo-credit">{{ ui.photo_credit(p, t) }}</figcaption></figure>
   {% endif %}
 </header>
 <section class="laying" id="flowers">

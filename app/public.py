@@ -231,7 +231,7 @@ def photo_wall(page: PageDep, category: str = "", p: str = "1"):
         category = ""
     chosen, args = photo_filter(page, category)
     total = db.execute("SELECT count(*)" + chosen, args).fetchone()[0]
-    rows = db.execute(f"SELECT p.id, p.name, ph.id AS photo_id{chosen} ORDER BY {people.order(lang=page.t.lang)}"
+    rows = db.execute(f"SELECT p.id, p.name, p.status, p.death, ph.id AS photo_id{chosen} ORDER BY {people.order(lang=page.t.lang)}"
                       " LIMIT ? OFFSET ?", (*args, PHOTOS_PER_PAGE, (number - 1) * PHOTOS_PER_PAGE)).fetchall()
     return page.render("photos.html", people=rows, total=total, everyone=sum(c["n"] for c in categories),
                        categories=categories, category=category, page_number=number,
@@ -241,10 +241,13 @@ def photo_wall(page: PageDep, category: str = "", p: str = "1"):
 
 @router.get("/{lang}/photos.json")
 def photo_wall_data(page: PageDep, category: str = ""):
-    """Everyone on the wall as [person, photograph, name], for the zoomable grid."""
+    """Everyone on the wall as [person, photograph, name], for the zoomable grid. A fourth value of 1
+    marks a veteran who may be living and is shown without the mourning ribbon."""
     chosen, args = photo_filter(page, category)
-    rows = page.db.execute(f"SELECT p.id, ph.id, p.name{chosen} ORDER BY {people.order(lang=page.t.lang)}", args)
-    body, headers = dumps([[pid, photo_id, page.t.name(name)] for pid, photo_id, name in rows]).encode(), {}
+    rows = page.db.execute(f"SELECT p.id, ph.id, p.name, p.status = 'veteran' AND COALESCE(p.death, '') = ''{chosen}"
+                           f" ORDER BY {people.order(lang=page.t.lang)}", args)
+    body, headers = dumps([[pid, photo_id, page.t.name(name), *([1] if living else ())]
+                           for pid, photo_id, name, living in rows]).encode(), {}
     if "gzip" in page.request.headers.get("accept-encoding", ""):
         body, headers = gzip.compress(body, 5), {"Content-Encoding": "gzip"}
     return Response(body, media_type="application/json", headers=headers | {"Vary": "Accept-Encoding"})

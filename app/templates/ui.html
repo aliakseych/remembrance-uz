@@ -43,6 +43,9 @@
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{ shapes.get(slug, '<path d="M9 11h6v10H9zM12 11V8.5M12 2.5c1.5 1.5 2 2.3 2 3.5a2 2 0 0 1-4 0c0-1.2.5-2 2-3.5z"/>')|safe }}</svg>
 {% endmacro %}
 
+{# Classes of a memorial frame. A veteran with no date of death may be living and gets no mourning ribbon. #}
+{% macro frame(p) %}framed{% if p["status"] != "veteran" or p["death"] %} mourn{% endif %}{% endmacro %}
+
 {# Whose photograph it is; `p` has the columns of app/photos.py. #}
 {% macro photo_credit(p, t) %}
 {% set credit = t("quote.photo", credit=p["photo_credit"]) if p["photo_credit"] else t("photos.source") %}

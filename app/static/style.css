@@ -261,7 +261,8 @@ sup { font-size: .5em; line-height: 0; vertical-align: .75em; margin-left: .1em;
 .person__kind { margin-bottom: 18px; }
 .person__head--photo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, clamp(240px, 27vw, 420px)); gap: 40px clamp(32px, 5vw, 88px); align-items: end; }
 .person__head--photo h1 { font-size: clamp(40px, 6.4vw, 112px); }
-.person__photo img { width: 100%; height: auto; max-height: 74svh; object-fit: contain; object-position: 0 100%; }
+.person__photo img { width: 100%; height: auto; max-height: 74svh; object-fit: cover; object-position: 50% 25%; }
+.person__photo .framed::before { border-width: 1px; box-shadow: inset 0 0 0 5px #050505, inset 0 0 0 6px rgb(235 233 228 / .3); }
 .photo-credit { margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .person__years { font: clamp(34px, 4.6vw, 76px)/1 var(--display); margin-bottom: 40px; }
 .person__body { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 72px clamp(48px, 8vw, 140px); padding-top: 128px; padding-bottom: 120px; }
@@ -287,6 +288,13 @@ sup { font-size: .5em; line-height: 0; vertical-align: .75em; margin-left: .1em;
 .others h2 { margin: 0; }
 .others h2 a { text-decoration: none; }
 .others .wall { padding: 20px 0 0; }
+
+/* A portrait in a memorial frame: a thin edge and, for those who have died, the black mourning
+   ribbon across a lower corner, clear of the face. Both grow and shrink with the picture. */
+.framed { position: relative; display: block; }
+.framed::before { content: ""; position: absolute; inset: 0; border: 1px solid rgb(235 233 228 / .5); box-shadow: inset 0 0 0 1px #050505; pointer-events: none; }
+.mourn::after { content: ""; position: absolute; right: 0; bottom: 0; width: 34%; aspect-ratio: 1; pointer-events: none;
+  background: linear-gradient(135deg, transparent 46%, #77756f 46% 47.2%, #050505 47.2% 64.8%, #77756f 64.8% 66%, transparent 66%); }
 
 /* The wall of photographs */
 .icon { width: 1.35em; height: 1.35em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
@@ -319,6 +327,7 @@ sup { font-size: .5em; line-height: 0; vertical-align: .75em; margin-left: .1em;
 .card::backdrop { background: rgb(6 7 8 / .8); }
 .card__body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
 .card__photo { width: 100%; height: 100%; max-height: min(720px, 100dvh - 36px); object-fit: cover; object-position: 50% 25%; }
+.card__portrait { align-self: start; height: 100%; }
 .card__text { padding: 62px 34px 28px; }
 .card__kind { display: flex; gap: 10px; align-items: center; font-size: 16px; }
 .card h2 { font-size: clamp(30px, 3.4vw, 44px); margin-bottom: .3em; outline: none; }
@@ -426,6 +435,7 @@ sup { font-size: .5em; line-height: 0; vertical-align: .75em; margin-left: .1em;
   .faces__filter { flex-wrap: nowrap; overflow-x: auto; gap: 0 24px; scrollbar-width: none; }
   .card__body { grid-template-columns: minmax(0, 1fr); }
   .card__photo { height: auto; max-height: 46dvh; }
+  .card__portrait { height: auto; }
   .card__text { padding: 22px 20px 24px; }
   .page { padding: 32px 0 80px; }
   .person-row, .day .person-row { grid-template-columns: minmax(0, 1fr) auto; }
