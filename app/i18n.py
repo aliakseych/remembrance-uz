@@ -32,10 +32,13 @@ class Content(NamedTuple):
         return bool(self.text)
 
 
-def preferred_slug(cookie: str | None, accept_language: str) -> str:
-    """Language for a visitor who opened the bare domain."""
+def preferred_slug(cookie: str | None, accept_language: str, domain: str | None = None) -> str:
+    """Language for a visitor who opened the bare domain: the saved choice, else the
+    domain's language, else the browser's."""
     if cookie in SLUGS:
         return cookie
+    if domain:
+        return domain
     for tag in accept_language.lower().split(","):
         code = tag.split(";")[0].strip()
         if code.startswith("uz-cyrl"):

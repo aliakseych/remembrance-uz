@@ -3,12 +3,14 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from . import admin, db, i18n, public
+from . import admin, api, db, i18n, public
 from .config import Settings, load_settings
 from .security import AdminAuth, Guard, RateLimiter, log, purge
 from .web import STATIC, get_db, templates
@@ -61,15 +63,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return PlainTextResponse("User-agent: *\nDisallow: /admin\n")
 
     app.include_router(admin.router)
+    app.include_router(api.router)
+    app.include_router(api.docs)
     app.include_router(public.router)
 
-    @app.exception_handler(HTTPException)
-    def http_error(request: Request, exc: HTTPException):
+    def page_error(request: Request, exc: HTTPException):
         path = request.url.path.split("/", 2)
         if exc.status_code != 404 or path[1] in ("static", "admin"):
             return PlainTextResponse(exc.detail, exc.status_code, exc.headers)
         slug = path[1] if path[1] in i18n.SLUGS else i18n.preferred_slug(
-            request.cookies.get("lang"), request.headers.get("accept-language", ""))
+            request.cookies.get("lang"), request.headers.get("accept-language", ""), request.state.language)
         conn = db.connect(settings.db_path)
         try:
             return templates.TemplateResponse(request, "404.html", {
@@ -77,9 +80,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             conn.close()
 
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException):
+        if request.url.path.startswith("/api/"):
+            return await http_exception_handler(request, exc)
+        return await run_in_threadpool(page_error, request, exc)
+
     @app.exception_handler(RequestValidationError)
-    def bad_address(request: Request, exc: RequestValidationError):
+    async def bad_address(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith("/api/"):
+            return await request_validation_exception_handler(request, exc)
         # Path and query parameters are the only validated input: a wrong one is a wrong address.
-        return http_error(request, HTTPException(404))
+        return await run_in_threadpool(page_error, request, HTTPException(404))
 
     return app

@@ -13,6 +13,10 @@ docker compose up -d --build
 
 The site opens at http://localhost:8200, the admin panel at http://localhost:8200/admin.
 
+On a first visit `xotira-abadiy.uz` opens in Uzbek and `remembrance.uz` in Russian.
+
+Researchers can read the published records through the open, read-only API under `/api/v1`, documented at `docs.xotira-abadiy.uz`, `docs.remembrance.uz` or `/api/docs`.
+
 Or run the published image:
 
 ```sh
@@ -41,3 +45,4 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 - President's portrait: Press Service of the President of the Republic of Uzbekistan / president.uz, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Shavkat_Mirziyoyev_official_portrait.jpg), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Fonts, SIL Open Font License: [Literata](app/static/fonts/OFL-Literata.txt) and Remembrance Display, a modified [Forum](app/static/fonts/OFL-Forum.txt).
 - Region outlines: Natural Earth, public domain.
+- API documentation: [Swagger UI](https://github.com/swagger-api/swagger-ui), [Apache 2.0](app/static/vendor/swagger-ui/LICENSE).

@@ -12,9 +12,10 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from starlette.responses import PlainTextResponse
+from starlette.responses import PlainTextResponse, Response
 
 from .config import Settings
+from .domains import DOCS_HOSTS, SITE_LANGUAGE, host_name
 
 TASHKENT = timezone(timedelta(hours=5))
 log = logging.getLogger("uvicorn.error")
@@ -80,22 +81,42 @@ class Guard:
         ]
         if secure:
             self.headers.append((b"strict-transport-security", b"max-age=31536000"))
+        # The open data may be read by scripts of any website, never with credentials.
+        self.open_headers = [(k, b"cross-origin" if k == b"cross-origin-resource-policy" else v)
+                             for k, v in self.headers] + [(b"access-control-allow-origin", b"*")]
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        admin = scope["path"].startswith("/admin")
+        headers = dict(scope["headers"])
+        host = host_name(headers.get(b"host", b"").decode("latin-1"))
+        docs_host = host in DOCS_HOSTS
+        if docs_host and scope["path"] == "/":
+            scope = scope | {"path": "/api/docs", "raw_path": b"/api/docs"}
+        path = scope["path"]
+        scope.setdefault("state", {})["language"] = SITE_LANGUAGE.get(host.removeprefix("docs.") if docs_host else host)
+        admin = path.startswith("/admin")
+        open_data = path.startswith("/api/v1/") or path == "/api/openapi.json"
         started = False
 
         async def send_with_headers(message):
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
-                extra = self.headers + ([(b"cache-control", b"no-store")] if admin else [])
+                extra = self.open_headers if open_data else self.headers
+                if admin:
+                    extra = [*extra, (b"cache-control", b"no-store")]
                 message = message | {"headers": [*message["headers"], *extra]}
             await send(message)
 
-        headers = dict(scope["headers"])
+        # A docs host serves the documentation, the API it describes and nothing else.
+        if docs_host and not path.startswith(("/api/", "/static/")) and path not in ("/healthz", "/robots.txt"):
+            return await PlainTextResponse("Not Found", 404)(scope, receive, send_with_headers)
+        if open_data and scope["method"] == "OPTIONS":
+            preflight = Response(status_code=204, headers={"Access-Control-Allow-Methods": "GET",
+                                                           "Access-Control-Allow-Headers": "*",
+                                                           "Access-Control-Max-Age": "86400"})
+            return await preflight(scope, receive, send_with_headers)
         if scope["method"] not in ("GET", "HEAD") and not _same_origin(headers):
             return await PlainTextResponse("Cross-site request refused", 403)(scope, receive, send_with_headers)
 

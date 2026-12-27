@@ -90,10 +90,7 @@ class Page:
         return self.request.app.state.limiter.allow(bucket, client_key(self.request), limit, seconds)
 
     def person(self, person_id: int):
-        row = self.db.execute(
-            "SELECT p.*, c.name AS category_name, c.slug AS category_slug, r.name AS region_name, r.slug AS region_slug"
-            " FROM people p JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
-            " WHERE p.id = ? AND p.verification = 'published'", (person_id,)).fetchone()
+        row = people.published(self.db, person_id)
         if not row:
             raise HTTPException(404)
         return row
@@ -117,7 +114,8 @@ FormDep = Annotated[FormData, Depends(read_form)]
 
 @router.get("/")
 def root(request: Request):
-    slug = i18n.preferred_slug(request.cookies.get("lang"), request.headers.get("accept-language", ""))
+    slug = i18n.preferred_slug(request.cookies.get("lang"), request.headers.get("accept-language", ""),
+                               request.state.language)
     return RedirectResponse(f"/{slug}", 302, {"Vary": "Accept-Language, Cookie", "Cache-Control": "no-cache"})
 
 
@@ -207,11 +205,8 @@ def render_person(page: Page, row, errors=None, values=None):
         for h in db.execute("SELECT * FROM history WHERE person_id = ? AND public ORDER BY id DESC", (pid,))]
     return page.render(
         "person.html", 422 if errors else 200, p=row, sources=json.loads(row["sources"]),
-        medals=db.execute("SELECT m.name FROM medals m JOIN person_medals x ON x.medal_id = m.id"
-                          " WHERE x.person_id = ? ORDER BY m.sort", (pid,)).fetchall(),
-        memorials=db.execute("SELECT m.* FROM memorials m JOIN person_memorials x ON x.memorial_id = m.id"
-                             " WHERE x.person_id = ? AND m.active ORDER BY m.id", (pid,)).fetchall(),
-        documents=db.execute("SELECT * FROM documents WHERE person_id = ? AND published ORDER BY id", (pid,)).fetchall(),
+        medals=people.medals_of(db, pid), memorials=people.memorials_of(db, pid),
+        documents=people.documents_of(db, pid),
         others=db.execute(PEOPLE.format(extra="") + " AND p.category_id = ? AND p.id <> ? ORDER BY p.id > ?, p.id DESC LIMIT 12",
                           (row["category_id"], pid, pid)).fetchall(),
         messages=db.execute("SELECT * FROM messages WHERE person_id = ? AND status = 'published'"
@@ -451,21 +446,7 @@ def stories(page: PageDep, p: str = "1"):
 
 @router.get("/{lang}/stats")
 def stats(page: PageDep):
-    def grouped(table, column):
-        return page.db.execute(
-            f"SELECT g.name, g.slug, count(p.id) AS n FROM {table} g"
-            f" LEFT JOIN people p ON p.{column} = g.id AND p.verification = 'published'"
-            " GROUP BY g.id ORDER BY n DESC, g.sort", ()).fetchall()
-
-    years = page.db.execute("SELECT substr(death, 1, 4) AS year, count(*) AS n FROM people"
-                            " WHERE verification = 'published' AND death IS NOT NULL GROUP BY year ORDER BY year").fetchall()
-    total, no_region, no_year = page.db.execute(
-        "SELECT count(*), coalesce(sum(region_id IS NULL), 0), coalesce(sum(death IS NULL), 0) FROM people"
-        " WHERE verification = 'published'").fetchone()
-    statuses = dict(page.db.execute("SELECT status, count(*) FROM people WHERE verification = 'published' GROUP BY status").fetchall())
-    return page.render("stats.html", by_category=grouped("categories", "category_id"),
-                       by_region=grouped("regions", "region_id"), years=years, total=total, no_region=no_region,
-                       no_year=no_year, statuses=statuses)
+    return page.render("stats.html", **people.statistics(page.db))
 
 
 @router.get("/{lang}/about")

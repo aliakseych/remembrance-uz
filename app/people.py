@@ -172,7 +172,8 @@ def find_duplicate(db, name: dict, birth: str | None, death: str | None) -> int 
 
 
 def conditions(*, q: str = "", category: int | None = None, region: int | None = None, status: str = "",
-               year: str = "", verification: str = "published", legal: str = "") -> tuple[str, list]:
+               year: str = "", medal: int | None = None, verification: str = "published",
+               legal: str = "") -> tuple[str, list]:
     """WHERE clause over `people p` and its arguments. `legal`: missing or set."""
     where, args = ["1"], []
     for column, value in (("verification", verification), ("category_id", category), ("region_id", region),
@@ -180,6 +181,9 @@ def conditions(*, q: str = "", category: int | None = None, region: int | None =
         if value:
             where.append(f"p.{column} = ?")
             args.append(value)
+    if medal:
+        where.append("EXISTS (SELECT 1 FROM person_medals x WHERE x.person_id = p.id AND x.medal_id = ?)")
+        args.append(medal)
     if legal:
         where.append("p.legal_basis = ''" if legal == "missing" else "p.legal_basis <> ''")
     if year:
@@ -197,12 +201,63 @@ def query(db, page: int = 1, size: int = PAGE_SIZE, **filters) -> tuple[list[sql
     """One page of people and the total number of matches; `filters` as in conditions()."""
     condition, args = conditions(**filters)
     total = db.execute(f"SELECT count(*) FROM people p WHERE {condition}", args).fetchone()[0]
-    rows = db.execute(
-        "SELECT p.*, c.name AS category_name, r.name AS region_name FROM people p"
-        " JOIN categories c ON c.id = p.category_id LEFT JOIN regions r ON r.id = p.region_id"
-        f" WHERE {condition} ORDER BY p.sort_name, p.id LIMIT ? OFFSET ?",
-        (*args, size, (page - 1) * size)).fetchall()
+    rows = db.execute(f"{_DETAILED} WHERE {condition} ORDER BY p.sort_name, p.id LIMIT ? OFFSET ?",
+                      (*args, size, (page - 1) * size)).fetchall()
     return rows, total
+
+
+_DETAILED = ("SELECT p.*, c.name AS category_name, c.slug AS category_slug, r.name AS region_name,"
+             " r.slug AS region_slug FROM people p JOIN categories c ON c.id = p.category_id"
+             " LEFT JOIN regions r ON r.id = p.region_id")
+
+
+def published(db, person_id: int) -> sqlite3.Row | None:
+    return db.execute(_DETAILED + " WHERE p.id = ? AND p.verification = 'published'", (person_id,)).fetchone()
+
+
+def medals_of(db, person_id: int) -> list[sqlite3.Row]:
+    return db.execute("SELECT m.slug, m.name FROM medals m JOIN person_medals x ON x.medal_id = m.id"
+                      " WHERE x.person_id = ? ORDER BY m.sort", (person_id,)).fetchall()
+
+
+def memorials_of(db, person_id: int) -> list[sqlite3.Row]:
+    return db.execute("SELECT m.* FROM memorials m JOIN person_memorials x ON x.memorial_id = m.id"
+                      " WHERE x.person_id = ? AND m.active ORDER BY m.id", (person_id,)).fetchall()
+
+
+def documents_of(db, person_id: int) -> list[sqlite3.Row]:
+    """Published documents only."""
+    return db.execute("SELECT * FROM documents WHERE person_id = ? AND published ORDER BY id", (person_id,)).fetchall()
+
+
+_COUNT_JOINS = {
+    "categories": "people p ON p.category_id = g.id",
+    "regions": "people p ON p.region_id = g.id",
+    "medals": "(person_medals x JOIN people p ON p.id = x.person_id) ON x.medal_id = g.id",
+}
+
+
+def counted(db, table: str, where: str = "1", order: str = "g.sort, g.id") -> list[sqlite3.Row]:
+    """Categories, regions or medals, each with its number `n` of published people."""
+    return db.execute(
+        f"SELECT g.*, count(p.id) AS n FROM {table} g LEFT JOIN {_COUNT_JOINS[table]} AND p.verification = 'published'"
+        f" WHERE {where} GROUP BY g.id ORDER BY {order}").fetchall()
+
+
+def statistics(db) -> dict:
+    """Numbers of published people for the statistics page and the API."""
+    total, no_region, no_year = db.execute(
+        "SELECT count(*), coalesce(sum(region_id IS NULL), 0), coalesce(sum(death IS NULL), 0) FROM people"
+        " WHERE verification = 'published'").fetchone()
+    return {
+        "total": total, "no_region": no_region, "no_year": no_year,
+        "by_category": counted(db, "categories", order="n DESC, g.sort"),
+        "by_region": counted(db, "regions", order="n DESC, g.sort"),
+        "years": db.execute("SELECT substr(death, 1, 4) AS year, count(*) AS n FROM people WHERE verification ="
+                            " 'published' AND death IS NOT NULL GROUP BY year ORDER BY year").fetchall(),
+        "statuses": dict(db.execute("SELECT status, count(*) FROM people WHERE verification = 'published'"
+                                    " GROUP BY status").fetchall()),
+    }
 
 
 def display_name(stored: str) -> str:
