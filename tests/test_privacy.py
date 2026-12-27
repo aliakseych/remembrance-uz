@@ -107,7 +107,7 @@ def test_visitor_key(a, b, same):
 
 
 VERSION_1 = """
-CREATE TABLE people (id INTEGER PRIMARY KEY);
+CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_name TEXT NOT NULL);
 CREATE TABLE categories (id INTEGER PRIMARY KEY, slug TEXT, name TEXT, icon TEXT NOT NULL);
 CREATE TABLE messages (id INTEGER PRIMARY KEY, person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
     author TEXT NOT NULL, relation TEXT NOT NULL, text TEXT NOT NULL, lang TEXT NOT NULL, consent_text TEXT NOT NULL,
@@ -116,7 +116,7 @@ CREATE INDEX messages_status ON messages (status, person_id);
 CREATE TABLE quotes (id INTEGER PRIMARY KEY, text TEXT, lang TEXT, author TEXT, date TEXT, occasion TEXT,
     source_url TEXT, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE texts (key TEXT, lang TEXT, value TEXT);
-INSERT INTO people VALUES (1);
+INSERT INTO people VALUES (1, '{"uz_latn": "Oʻktam Sinovov"}', 'oktam sinovov');
 INSERT INTO categories VALUES (1, 'ww2', '{}', 'landmark');
 INSERT INTO messages VALUES (5, 1, 'A', 'B', 'Text', 'ru', 'Consent', 'published', '2026-01-02 03:04:05');
 INSERT INTO quotes VALUES (1, 'Q', 'ru', 'Шавкат Мирзиёев', '2026-05-08', '', 'https://example.org/', 1);
@@ -133,5 +133,7 @@ def test_version_1_database_is_upgraded_without_losses(settings):
     assert db.execute("SELECT portrait_id FROM quotes WHERE id = 1").fetchone()[0] == 1
     assert "ru" in json.loads(db.execute("SELECT description FROM categories").fetchone()[0])
     assert (settings.documents_dir / "president.jpg").exists()
+    assert tuple(db.execute("SELECT surname, given, patronymic, surname_ru FROM people").fetchone()) == (
+        "sinovov", "oktam", "", "синовов")
     database.init(settings)  # a second start changes nothing
     assert db.execute("SELECT count(*) FROM portraits").fetchone()[0] == 1

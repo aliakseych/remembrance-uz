@@ -252,7 +252,7 @@ def test_calendar_and_statistics(admin, client):
 @pytest.mark.parametrize("lang", ["ru", "en", "uz", "uz-new", "uz-cyrl"])
 def test_every_page_renders_in_every_language(admin, client, lang):
     admin.publish(admin.person(bio__ru="Текст", region_id="1"))
-    for path in ("", "/people", "/person/1", "/person/1/correct", "/suggest", "/calendar", "/map", "/stories", "/stats", "/thanks",
+    for path in ("", "/people", "/people?view=table&sort=first", "/photos", "/person/1", "/person/1/correct", "/suggest", "/calendar", "/map", "/stories", "/stats", "/thanks",
                  "/about", "/privacy"):
         r = client.get(f"/{lang}{path}")
         assert r.status_code == 200, path
