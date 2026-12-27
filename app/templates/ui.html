@@ -19,12 +19,40 @@
 {% if c.foreign %}<p class="note">{{ t("person.foreign") }}</p>{% endif %}
 {% endmacro %}
 
+{# The name as it was written, with the part the list is sorted by in full ink. #}
+{% macro sorted_name(stored, t, sort) %}
+{% set part = (stored|fromjson|name_parts(t.lang))[["surname", "first", "patronymic"].index(sort)] %}
+{% set before, found, after = t.name(stored).partition(part) if part else (t.name(stored), "", "") %}
+{% if part %}<span>{{ before }}</span>{{ found }}<span>{{ after }}</span>{% else %}<span>{{ before }}</span>{% endif %}
+{% endmacro %}
+
 {% macro years(p) %}{% if p["birth"] or p["death"] %}{{ (p["birth"] or "?")[:4] }}{% if p["death"] or p["status"] == "fallen" %} – {{ (p["death"] or "?")[:4] }}{% endif %}{% endif %}{% endmacro %}
 
+{# A sign of the category in one line weight; categories added in the admin panel get a candle. #}
+{% macro category_icon(slug) %}
+{% set shapes = {
+  "medics": '<path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/>',
+  "military": '<path d="m5 9 7-5 7 5M5 14.5l7-5 7 5M5 20l7-5 7 5"/>',
+  "law-enforcement": '<path d="M12 3c2.5 1.6 5 2.3 8 2.4 0 7-1.5 12.3-8 15.6-6.5-3.3-8-8.6-8-15.6C7 5.3 9.5 4.6 12 3zM8.5 12l2.5 2.5 4.5-5"/>',
+  "rescuers": '<path d="M12.5 3c.5 4 5.5 6 5.5 11.5a6 6 0 0 1-12 0c0-2.5 1.2-4 2.5-5.5.2 1.5.8 2.3 1.8 2.8C10 8.5 10.5 5.5 12.5 3z"/>',
+  "ww2": '<path d="m12 3 2.7 5.9 6.4.7-4.8 4.3 1.4 6.4L12 17l-5.7 3.3 1.4-6.4L2.9 9.6l6.4-.7z"/>',
+  "afghanistan-chernobyl": '<path d="m2.5 19 6.5-11 4.5 7.5L16 11.5l5.5 7.5zM16 7.5a2 2 0 1 0 4 0 2 2 0 0 0-4 0z"/>',
+  "jadids": '<path d="M12 6.5C9.5 4.8 6.5 4.5 3 5v13.5c3.5-.5 6.5-.2 9 1.5 2.5-1.7 5.5-2 9-1.5V5c-3.5-.5-6.5-.2-9 1.5zM12 6.5V20"/>',
+  "repressed": '<path d="M5 3.5h14v17H5zM9.7 3.5v17M14.3 3.5v17M5 12h14"/>',
+} %}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{ shapes.get(slug, '<path d="M9 11h6v10H9zM12 11V8.5M12 2.5c1.5 1.5 2 2.3 2 3.5a2 2 0 0 1-4 0c0-1.2.5-2 2-3.5z"/>')|safe }}</svg>
+{% endmacro %}
+
+{# Whose photograph it is; `p` has the columns of app/photos.py. #}
+{% macro photo_credit(p, t) %}
+{% set credit = t("quote.photo", credit=p["photo_credit"]) if p["photo_credit"] else t("photos.source") %}
+{% if p["photo_source"] %}<a href="{{ p["photo_source"] }}" rel="noopener nofollow">{{ credit }}</a>{% else %}{{ credit }}{% endif %}. {{ p["photo_license"] if p["photo_free"] else t("photos.unclear") }}
+{% endmacro %}
+
 {# `extra` replaces the category and region; `category` false leaves out a category already named by the page. #}
-{% macro person_row(p, t, extra="", category=True) %}
+{% macro person_row(p, t, extra="", category=True, sort="") %}
 <li><a class="person-row" href="/{{ t.slug }}/person/{{ p["id"] }}">
-  <span class="person-row__name">{{ t.name(p["name"]) }}</span>
+  <span class="person-row__name">{{ sorted_name(p["name"], t, sort) if sort else t.name(p["name"]) }}</span>
   <span class="person-row__meta">{{ [extra or (t.content(p["category_name"]).text if category), t.content(p["region_name"]).text if p["region_name"] and not extra, t("status.veteran")|lower if p["status"] == "veteran"]|select|join(", ") }}</span>
   <span class="person-row__years">{{ years(p) }}</span>
 </a></li>

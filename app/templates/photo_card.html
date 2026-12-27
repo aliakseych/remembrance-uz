@@ -1,0 +1,14 @@
+{% import "ui.html" as ui %}
+{% set name = t.name(p["name"]) %}
+<img class="card__photo" src="/photo/large/{{ p["photo_id"] }}.webp" width="{{ p["photo_width"] }}" height="{{ p["photo_height"] }}" alt="">
+<div class="card__text">
+  <p class="card__kind">{{ ui.category_icon(p["category_slug"]) }}<span>{{ ui.say(t.content(p["category_name"]), t) }}{% if p["status"] == "veteran" %}, {{ t("status.veteran")|lower }}{% endif %}</span></p>
+  <h2 id="card-name" tabindex="-1">{{ name }}</h2>
+  {% if p["birth"] or p["death"] %}<p class="card__years">{{ ui.years(p) }}</p>{% endif %}
+  {% set post = [p["rank"], p["unit"]]|map("fromjson")|select|list %}
+  {% if post %}<p>{% for f in ("rank", "unit") if t.content(p[f]) %}{{ ui.say(t.content(p[f]), t) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% set about = t.content(p["bio"]) or t.content(p["cause"]) %}
+  {% if about %}<p{% if about.lang != t.html_lang %} lang="{{ about.lang }}"{% endif %}>{{ about.text|truncate(240) }}</p>{% endif %}
+  <p><a class="button button--main" href="/{{ t.slug }}/person/{{ p["id"] }}">{{ t("photos.open") }}</a></p>
+  <p class="photo-credit">{{ ui.photo_credit(p, t) }}</p>
+</div>

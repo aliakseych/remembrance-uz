@@ -53,6 +53,11 @@ document.addEventListener("submit", async (event) => {
   }
 });
 
+// Addresses of searches are shared, so empty fields stay out of them.
+document.querySelector("[data-short]")?.addEventListener("formdata", ({ formData }) => {
+  for (const [name, value] of [...formData]) if (!value.trim()) formData.delete(name);
+});
+
 // Menus close on Escape and on a click elsewhere.
 const menus = document.querySelectorAll("details.drop");
 document.addEventListener("click", (event) => menus.forEach((m) => m.contains(event.target) || (m.open = false)));
