@@ -26,11 +26,22 @@ docker run -d -p 127.0.0.1:8200:8000 --env-file .env -v remembrance-data:/data g
 | Variable | Use |
 | --- | --- |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | required to open the admin panel |
+| `SHOW_UNCLEARED_PHOTOS` | optional, `true` also shows photographs whose licence is unclear, default `false` |
 | `COOKIE_SECURE` | keep `true` behind HTTPS, set `false` for plain `http://` |
 | `SECRET_KEY` | optional, created in `/data` if empty |
 | `PORT` | optional, local port for compose, default 8200 |
 
 Records, uploaded scans and the session key live in the `/data` volume. Behind a reverse proxy, pass the original `Host` header, overwrite `X-Forwarded-For` with the visitor's address and set `FORWARDED_ALLOW_IPS` to the proxy's address (see `compose.yml`).
+
+## Photographs of people
+
+Photographs under a free licence (CC0, public domain, CC BY, CC BY-SA) are shown with their credit once the person is published. Others are shown only with `SHOW_UNCLEARED_PHOTOS=true`. Add, hide or delete one in the person's record in the admin panel, or import many:
+
+```sh
+docker compose run --rm -v "$PWD/temp-data/photos:/photos:ro" web python -m scripts.import_photos /photos --dry-run
+```
+
+Without `--dry-run` it writes. Each folder inside holds `manifest.csv` and its pictures; the script describes the columns. To take a photograph down, hide it: an import never brings a hidden one back, but it may bring back a deleted one.
 
 ## Test
 
