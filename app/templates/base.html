@@ -40,6 +40,7 @@
   <div class="wrap">
     {% if section != "suggest" %}<p class="bottom__missing">{{ t("home.missing") }} <a href="/{{ t.slug }}/suggest">{{ t("nav.suggest") }}</a></p>{% endif %}
     <nav class="bottom__links" aria-label="{{ t("site.name") }}">{{ links(True) }}</nav>
+    {% if section == "home" %}<p class="bottom__note">{{ t("footer.made_by") }}: <span lang="en">Alex Sayfi</span> · Telegram <a href="https://t.me/megaplov" rel="noopener">@megaplov</a> · <a href="https://www.linkedin.com/in/alexsayfi" rel="noopener">LinkedIn</a></p>{% endif %}
     <p class="bottom__note">{{ t("footer.unofficial") }}{% if t("operator.name") or t("operator.contact") %} {{ t("operator.label") }}: {{ [t("operator.name"), t("operator.contact")]|select|join(", ") }}{% endif %}</p>
   </div>
   {{ ui.photo("field", 1000, 2000, 900, "bottom__field") }}

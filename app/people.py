@@ -198,10 +198,10 @@ def conditions(*, q: str = "", category: int | None = None, region: int | None =
         where.append(f"p.rank IN ({', '.join('?' * len(ranks))})")
         args += ranks
     if q:
-        # fold() leaves only letters and digits, so there are no LIKE wildcards to escape.
+        # Not LIKE: Cloudflare limits the length of its patterns.
         words = fold(q).split()
-        where += ["p.search LIKE ?"] * len(words) or ["0"]
-        args += [f"% {w}%" for w in words]
+        where += ["instr(p.search, ?) > 0"] * len(words) or ["0"]
+        args += [f" {w}" for w in words]
     return " AND ".join(where), args
 
 

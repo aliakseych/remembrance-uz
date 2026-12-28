@@ -125,6 +125,8 @@ PRAGMA user_version = 1;
 
 
 def test_version_1_database_is_upgraded_without_losses(settings):
+    if database.backend:
+        pytest.skip("a database on Cloudflare starts at the current version")
     db = database.connect(settings.db_path)
     db.executescript(VERSION_1)
     database.init(settings)

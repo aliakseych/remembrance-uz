@@ -1,6 +1,5 @@
 """SQLite access: one short-lived connection per request."""
 import json
-import shutil
 import sqlite3
 from pathlib import Path
 
@@ -10,7 +9,21 @@ from .translit import sort_keys
 SCHEMA_VERSION = 4
 
 
+# Set where the database is not a file: returns a connection (app/dosql.py, on Cloudflare Workers).
+backend = None
+
+
+def atomic(db, fn):
+    """Call fn in one transaction: all of its writes are kept, or none if it raises."""
+    if hasattr(db, "atomic"):
+        return db.atomic(fn)
+    with db:
+        return fn()
+
+
 def connect(path: Path) -> sqlite3.Connection:
+    if backend:
+        return backend()
     # A request's dependency and handler may run in different worker threads,
     # one after the other, never at the same time.
     db = sqlite3.connect(path, timeout=10, check_same_thread=False)
@@ -35,28 +48,33 @@ def init(settings: Settings) -> None:
         if version == 0:
             schema = (ROOT / "app/schema.sql").read_text()
             # One transaction: a failed seed leaves an empty file, and the next start tries again.
-            with db:
+            def create():
                 db.executescript("BEGIN IMMEDIATE;" + schema)
                 _seed(db, settings)
                 db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+            atomic(db, create)
             version = SCHEMA_VERSION
         elif version > SCHEMA_VERSION:
             raise RuntimeError(f"Database version {version}, expected {SCHEMA_VERSION}")
         for number in range(version + 1, SCHEMA_VERSION + 1):
-            with db:
-                db.executescript("BEGIN IMMEDIATE;" + (ROOT / f"app/migrations/{number}.sql").read_text())
-                if number == 2:
-                    _describe_categories(db)
-                    _seed_quotes(db, settings, "/9187")  # added to the seed together with version 2
-                    _seed_portraits(db, settings)
-                if number == 4:
-                    for person_id, name in db.execute("SELECT id, name FROM people").fetchall():
-                        keys = sort_keys(json.loads(name))
-                        db.execute(f"UPDATE people SET {', '.join(f'{k} = :{k}' for k in keys)} WHERE id = :id",
-                                   keys | {"id": person_id})
-                db.execute(f"PRAGMA user_version = {number}")
+            atomic(db, lambda number=number: _migrate(db, settings, number))
     finally:
         db.close()
+
+
+def _migrate(db: sqlite3.Connection, settings: Settings, number: int) -> None:
+    db.executescript("BEGIN IMMEDIATE;" + (ROOT / f"app/migrations/{number}.sql").read_text())
+    if number == 2:
+        _describe_categories(db)
+        _seed_quotes(db, settings, "/9187")  # added to the seed together with version 2
+        _seed_portraits(db, settings)
+    if number == 4:
+        for person_id, name in db.execute("SELECT id, name FROM people").fetchall():
+            keys = sort_keys(json.loads(name))
+            db.execute(f"UPDATE people SET {', '.join(f'{k} = :{k}' for k in keys)} WHERE id = :id",
+                       keys | {"id": person_id})
+    db.execute(f"PRAGMA user_version = {number}")
 
 
 def _rows(name: str):
@@ -80,7 +98,7 @@ def _seed_quotes(db: sqlite3.Connection, settings: Settings, source: str = "") -
 def _seed_portraits(db: sqlite3.Connection, settings: Settings) -> None:
     path = settings.seed_dir / "portraits.json"
     for p in json.loads(path.read_text()) if path.exists() else ():
-        shutil.copyfile(settings.seed_dir / p["file"], settings.documents_dir / p["file"])
+        (settings.documents_dir / p["file"]).write_bytes((settings.seed_dir / p["file"]).read_bytes())
         portrait_id = db.execute(
             "INSERT INTO portraits (name, filename, credit, license, license_url, source_url) VALUES (?,?,?,?,?,?)",
             (dumps(p["name"]), p["file"], p["credit"], p["license"], p["license_url"], p["source_url"])).lastrowid

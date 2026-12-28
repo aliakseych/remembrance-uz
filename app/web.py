@@ -4,6 +4,7 @@ from pathlib import Path as FilePath
 from typing import Annotated
 
 from fastapi import Path, Request
+from fastapi.responses import FileResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.datastructures import FormData, UploadFile
 
@@ -14,7 +15,10 @@ from .translit import name_parts, person_name
 
 STATIC = FilePath(__file__).parent / "static"
 # Cache-busting tag for the stylesheet, script and pictures.
-ASSET_VERSION = str(int(max(f.stat().st_mtime for f in STATIC.rglob("*.*"))))
+# On Cloudflare the static files are not beside the code, so their tag is written at build time.
+_VERSION_FILE = STATIC.parent / "asset_version.txt"
+ASSET_VERSION = (_VERSION_FILE.read_text().strip() if _VERSION_FILE.exists()
+                 else str(int(max(f.stat().st_mtime for f in STATIC.rglob("*.*")))))
 
 templates = Jinja2Templates(FilePath(__file__).parent / "templates")
 templates.env.trim_blocks = templates.env.lstrip_blocks = True
@@ -29,6 +33,21 @@ def dotted(value: str | None) -> str:
 
 
 templates.env.filters["dotted"] = dotted
+
+
+MEDIA_TYPES = {".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".pdf": "application/pdf"}
+
+
+def file_response(path, media_type: str | None = None, headers: dict | None = None, filename: str | None = None):
+    """A stored file: from the data folder, or from the database (app/dofs.py)."""
+    if isinstance(path, FilePath):
+        return FileResponse(path, media_type=media_type, headers=headers, filename=filename,
+                            content_disposition_type="inline")
+    headers = dict(headers or {})
+    if filename:
+        headers["Content-Disposition"] = f'inline; filename="{filename}"'
+    return Response(path.read_bytes(), media_type=media_type or MEDIA_TYPES.get(FilePath(path.name).suffix),
+                    headers=headers)
 
 
 def get_db(request: Request):

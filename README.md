@@ -33,6 +33,21 @@ docker run -d -p 127.0.0.1:8200:8000 --env-file .env -v remembrance-data:/data g
 
 Records, uploaded scans and the session key live in the `/data` volume. Behind a reverse proxy, pass the original `Host` header, overwrite `X-Forwarded-For` with the visitor's address and set `FORWARDED_ALLOW_IPS` to the proxy's address (see `compose.yml`).
 
+## Cloudflare Workers
+
+The same application runs as a [Python Worker](https://developers.cloudflare.com/workers/languages/python/) in `cloudflare/`. One Durable Object holds the database and uploaded files in its SQLite storage; static files are served as Workers assets.
+
+```sh
+cd cloudflare
+npm install
+uv run pywrangler deploy
+npx wrangler secret put ADMIN_USERNAME
+npx wrangler secret put ADMIN_PASSWORD
+npx wrangler secret put SECRET_KEY      # a long random string
+```
+
+The custom domains are listed in `cloudflare/wrangler.jsonc`. Differences from the Docker image: no `scripts.import_photos` (add photographs in the admin panel), a CSV import must stay under 2 MB, and backups are Cloudflare's [point-in-time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#pitr-point-in-time-recovery-api).
+
 ## Photographs of people
 
 Photographs under a free licence (CC0, public domain, CC BY, CC BY-SA) are shown with their credit once the person is published. Others are shown only with `SHOW_UNCLEARED_PHOTOS=true`. Add, hide or delete one in the person's record in the admin panel, or import many:

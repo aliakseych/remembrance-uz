@@ -7,14 +7,14 @@ from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from starlette.datastructures import FormData
 
 from . import i18n, people, photos
 from .db import dumps
 from .i18n import Translator
 from .security import lay_flower, today
-from .web import Id, client_key, get_db, templates, text_field, to_int
+from .web import Id, client_key, file_response, get_db, templates, text_field, to_int
 
 router = APIRouter()
 STORIES_PER_PAGE = 20
@@ -269,7 +269,7 @@ def photo_file(request: Request, size: Literal["small", "medium", "large"], phot
     if not row:
         raise HTTPException(404)
     # Private: a shared cache would go on serving a photograph that was taken down.
-    return FileResponse(settings.photos_dir / f"{row['file']}-{size}.webp",
+    return file_response(settings.photos_dir / f"{row['file']}-{size}.webp",
                         headers={"Cache-Control": "private, max-age=86400"})
 
 
@@ -321,7 +321,7 @@ def portrait(page: PageDep, portrait_id: Id):
     row = page.db.execute("SELECT filename FROM portraits WHERE id = ? AND active", (portrait_id,)).fetchone()
     if not row:
         raise HTTPException(404)
-    return FileResponse(page.settings.documents_dir / row["filename"],
+    return file_response(page.settings.documents_dir / row["filename"],
                         headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -335,8 +335,8 @@ def document(page: PageDep, document_id: Id):
 
 
 def document_response(request: Request, row):
-    return FileResponse(request.app.state.settings.documents_dir / row["filename"], media_type=row["mime"],
-                        filename=row["filename"], content_disposition_type="inline")
+    return file_response(request.app.state.settings.documents_dir / row["filename"], media_type=row["mime"],
+                         filename=row["filename"])
 
 
 def check_lengths(t: Translator, values: dict, limits: dict, required: tuple) -> dict:

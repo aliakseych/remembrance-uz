@@ -9,15 +9,15 @@ from typing import Annotated
 from urllib.parse import parse_qsl, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from starlette.datastructures import FormData, UploadFile
 
 from . import csv_import, i18n, people, photos
-from .db import dumps
+from .db import atomic, dumps
 from .public import document_response
 from .security import SESSION_COOKIE, SESSION_SECONDS
 from .translit import LANGS
-from .web import Id, client_key, get_db, templates, text_field, to_int
+from .web import Id, client_key, file_response, get_db, templates, text_field, to_int
 
 router = APIRouter(prefix="/admin")
 
@@ -220,7 +220,10 @@ def people_bulk(admin: AdminDep, form: AdminForm):
     if action == "delete" and text_field(form, "count") != str(len(rows)):
         return render_review(admin, action, rows, back, [f"Чтобы удалить записи, введите их число: {len(rows)}."])
     failed, files = [], []
-    with admin.db as db:
+    db = admin.db
+
+    def change():
+        nonlocal files
         for row in rows:
             problems = []
             if action == "delete":
@@ -232,6 +235,8 @@ def people_bulk(admin: AdminDep, form: AdminForm):
                 problems = people.set_verification(db, row["id"], action)
             if problems:
                 failed.append((row["id"], people.display_name(row["name"]), problems))
+
+    atomic(db, change)
     photos.remove(admin.request.app.state.settings.data_dir, files)
     if failed:
         return admin.render("bulk_failed.html", 422, failed=failed, changed=len(rows) - len(failed), back=back)
@@ -319,11 +324,13 @@ def save_person(admin: Admin, form: FormData, old: dict | None):
 
     if not errors:
         try:
-            with db:
+            def write():
                 pid = people.save(db, data, old and old["id"], medals, memorials, note)
                 if old and old["verification"] != "draft" and (problems := people.publish_problems(db, pid)):
                     raise PublishBlocked(problems)
-            return go(f"/people/{pid}?done=saved")
+                return pid
+
+            return go(f"/people/{atomic(db, write)}?done=saved")
         except PublishBlocked as e:
             errors = [*e.args[0], "Запись уже проверена или опубликована, поэтому без этого её нельзя сохранить."]
         except sqlite3.IntegrityError:
@@ -442,7 +449,7 @@ def document_change(admin: AdminDep, form: AdminForm, document_id: Id):
 def photo_view(admin: AdminDep, photo_id: Id):
     """Also of drafts and hidden ones, unlike the public address."""
     row = admin.one("SELECT file FROM photos WHERE id = ?", photo_id)
-    return FileResponse(admin.request.app.state.settings.photos_dir / f"{row['file']}-large.webp")
+    return file_response(admin.request.app.state.settings.photos_dir / f"{row['file']}-large.webp")
 
 
 @router.post("/people/{person_id}/photo")
@@ -500,7 +507,9 @@ def suggestions(admin: AdminDep, status: str = "new"):
 @router.post("/suggestions/{suggestion_id}")
 def suggestion_decide(admin: AdminDep, form: AdminForm, suggestion_id: Id):
     row, action = admin.one("SELECT * FROM suggestions WHERE id = ?", suggestion_id), text_field(form, "action")
-    with admin.db as db:
+    db = admin.db
+
+    def decide():
         if action == "delete":
             db.execute("DELETE FROM suggestions WHERE id = ?", (suggestion_id,))
             return go("/suggestions?done=deleted")
@@ -514,10 +523,12 @@ def suggestion_decide(admin: AdminDep, form: AdminForm, suggestion_id: Id):
             try:
                 pid = people.save(db, people.from_suggestion(row), action="suggested")
             except sqlite3.IntegrityError:
-                db.rollback()
                 raise HTTPException(409, "Категория или регион из заявки удалены из справочника") from None
             db.execute("UPDATE suggestions SET person_id = ? WHERE id = ?", (pid, suggestion_id))
             return go(f"/people/{pid}?done=created")
+
+    if response := atomic(db, decide):
+        return response
     return go("/suggestions?done=saved")
 
 
@@ -578,11 +589,15 @@ def import_preview(admin: AdminDep, form: AdminForm):
 
 @router.post("/import/{batch}")
 def import_confirm(admin: AdminDep, form: AdminForm, batch: str):
-    with admin.db as db:
+    db = admin.db
+
+    def store():
         row = db.execute("DELETE FROM imports WHERE id = ? RETURNING content", (batch,)).fetchone()
         if not row:
             raise HTTPException(404, "Этот импорт уже выполнен или устарел. Загрузите файл заново.")
         csv_import.store(db, csv_import.parse(db, row["content"]))
+
+    atomic(db, store)
     return go("/people?verification=draft&done=import")
 
 
@@ -624,10 +639,14 @@ def text_save(admin: AdminDep, form: AdminForm, key: str):
         if text_shape(value) != text_shape(i18n.LOCALES[lang][key]):
             return text_edit(admin, key, values, f"{i18n.LABELS[lang]}: сохраните подстановки в фигурных скобках"
                                                  " и число частей, разделённых знаком |.")
-    with admin.db as db:
+    db = admin.db
+
+    def replace():
         db.execute("DELETE FROM texts WHERE key = ?", (key,))
         db.executemany("INSERT INTO texts (key, lang, value) VALUES (?,?,?)",
                        [(key, lang, v) for lang, v in values.items() if v != i18n.LOCALES[lang][key]])
+
+    atomic(db, replace)
     return go("/texts?done=saved")
 
 

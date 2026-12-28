@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "remembrance",
+  "main": "src/worker.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers"],
+  "build": { "command": "python3 build.py", "watch_dir": "../app" },
+  // Templates, data, translations and the seed are files the code reads.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html", "**/*.json", "**/*.sql", "**/*.txt"], "fallthrough": true },
+    { "type": "Data", "globs": ["**/*.jpg"], "fallthrough": true }
+  ],
+  "assets": { "directory": "assets" },
+  "durable_objects": { "bindings": [{ "name": "MEMORIAL", "class_name": "Memorial" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Memorial"] }],
+  "routes": [
+    { "pattern": "remembrance.uz", "custom_domain": true },
+    { "pattern": "www.remembrance.uz", "custom_domain": true },
+    { "pattern": "docs.remembrance.uz", "custom_domain": true },
+    { "pattern": "xotira-abadiy.uz", "custom_domain": true },
+    { "pattern": "www.xotira-abadiy.uz", "custom_domain": true },
+    { "pattern": "docs.xotira-abadiy.uz", "custom_domain": true }
+  ],
+  "workers_dev": true,
+  // As with the server, no access log: it would keep visitors' addresses and searches.
+  "observability": { "enabled": false }
+}

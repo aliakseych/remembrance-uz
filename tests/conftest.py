@@ -1,9 +1,12 @@
 import re
+import sqlite3
+import threading
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import db as database
+from app import dosql
 from app.config import Settings
 from app.main import create_app
 
@@ -14,7 +17,7 @@ def settings(tmp_path):
 
 
 @pytest.fixture
-def app(settings):
+def app(settings, storage):
     return create_app(settings)
 
 
@@ -58,3 +61,48 @@ class AdminClient:
 @pytest.fixture
 def admin(app):
     return AdminClient(app)
+
+
+@pytest.fixture(autouse=True, params=["sqlite", "durable-object"])
+def storage(request, settings, monkeypatch):
+    """Every test also runs against the Cloudflare adapter, over an ordinary SQLite file."""
+    if request.param == "sqlite":
+        yield
+        return
+    raw = sqlite3.connect(settings.db_path, check_same_thread=False, isolation_level=None)
+    raw.execute("PRAGMA foreign_keys = ON")
+    lock = threading.RLock()
+
+    def run(sql, params=()):
+        with lock:
+            if not params and sql.rstrip().rstrip(";").count(";"):
+                raw.executescript(sql) if not raw.in_transaction else _statements(raw, sql)
+                return [], []
+            cursor = raw.execute(sql, params)
+            return [c[0] for c in cursor.description or ()], [list(r) for r in cursor.fetchall()]
+
+    def transaction(fn):
+        with lock:
+            raw.execute("SAVEPOINT atomic")
+            try:
+                result = fn()
+            except BaseException:
+                raw.execute("ROLLBACK TO atomic")
+                raw.execute("RELEASE atomic")
+                raise
+            raw.execute("RELEASE atomic")
+            return result
+
+    monkeypatch.setattr(database, "backend", lambda: dosql.Connection(run, transaction))
+    yield
+    raw.close()
+
+
+def _statements(raw, script):
+    """executescript() would commit the open transaction, so run one statement at a time."""
+    pending = ""
+    for line in script.splitlines(keepends=True):
+        pending += line
+        if sqlite3.complete_statement(pending):
+            raw.execute(pending)
+            pending = ""

@@ -12,3 +12,14 @@ __pycache__/
 .codegraph/
 .omp/
 .DS_Store
+
+# Cloudflare Worker: copies made by cloudflare/build.py, tools and local state
+cloudflare/assets/
+cloudflare/src/app/
+cloudflare/src/seed/
+cloudflare/node_modules/
+cloudflare/python_modules/
+cloudflare/.venv-workers/
+cloudflare/.wrangler/
+cloudflare/.dev.vars
+cloudflare/__pycache__/

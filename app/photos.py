@@ -11,6 +11,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from .db import atomic
+
 SIZES = {"small": (120, 150), "medium": (320, 400), "large": (800, 800)}
 CREDIT_LIMIT = 300
 # Columns of `photos ph` read together with a person; none of them is called like a column of people.
@@ -65,11 +67,13 @@ def store(db, data_dir: Path, person_id: int, content: bytes, *, source_url: str
     try:
         for size, path in zip(SIZES, paths):
             path.write_bytes(pictures[size])
-        with db:
+        def replace():
             db.execute("DELETE FROM photos WHERE person_id = ?", (person_id,))
             db.execute("INSERT INTO photos (person_id, file, width, height, source_url, license, free, credit)"
                        " VALUES (?,?,?,?,?,?,?,?)",
                        (person_id, name, width, height, source_url, license, is_free(license), credit))
+
+        atomic(db, replace)
     except BaseException:
         remove(data_dir, paths)
         raise

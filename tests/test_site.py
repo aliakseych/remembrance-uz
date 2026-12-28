@@ -357,3 +357,13 @@ def test_bulk_delete_needs_the_number_of_records(admin, db):
     assert db.execute("SELECT count(*) FROM people").fetchone()[0] == 3
     assert admin.post("/people/bulk", {"action": "delete", "id": ids, "count": "2"}).status_code == 303
     assert db.execute("SELECT count(*) FROM people").fetchone()[0] == 1
+
+
+def test_the_main_page_names_the_author(client):
+    assert "https://t.me/megaplov" in client.get("/ru").text
+    assert "linkedin.com/in/alexsayfi" in client.get("/en").text
+    assert "megaplov" not in client.get("/ru/people").text
+
+
+def test_search_word_longer_than_a_like_pattern(client):
+    assert client.get("/ru/people?q=" + "я" * 90).status_code == 200
