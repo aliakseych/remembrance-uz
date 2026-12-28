@@ -1,0 +1,4 @@
+{% extends "admin/base.njk" %}
+{% block title %}{{ entity.title }}{% endblock %}
+{% block main %}<div class="head"><h1>{{ entity.title }}</h1><a class="button button--main" href="/admin/lists/{{ name }}/new">Добавить</a></div>
+<div class="scroll"><table><tbody>{% for r in rows %}<tr><td>{{ r.id }}</td><td><a href="/admin/lists/{{ name }}/{{ r.id }}">{{ (r[entity.label]|ru_name if entity.label == "name" else r[entity.label])|truncate(160) }}</a></td><td>{{ r.slug or r.date or "" }}{% if r.lang %}, {{ LABELS[r.lang] }}{% endif %}</td><td>{% if r.active == 0 %}Скрыто{% endif %}</td></tr>{% else %}<tr><td>Список пуст.</td></tr>{% endfor %}</tbody></table></div>{% endblock %}

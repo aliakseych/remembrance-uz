@@ -1,0 +1,1014 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Open API",
+  "description": "Read-only access to the published records of the memorial.\n\nNo key is needed. Each address may send 120 requests a minute. Requests from other\nwebsites are allowed (CORS, without credentials). Texts are given in every language they were\nentered in: `ru`, `en`, `uz_latn`, `uz_cyrl`, `uz_new`.",
+  "version": "1.0.0"
+ },
+ "paths": {
+  "/api/v1/people": {
+   "get": {
+    "tags": [
+     "Published records"
+    ],
+    "summary": "Search and list people",
+    "operationId": "list_people_api_v1_people_get",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 100,
+       "description": "Words of a name, in any alphabet",
+       "default": "",
+       "title": "Q"
+      },
+      "description": "Words of a name, in any alphabet"
+     },
+     {
+      "name": "category",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 100,
+       "description": "Category slug",
+       "default": "",
+       "title": "Category"
+      },
+      "description": "Category slug"
+     },
+     {
+      "name": "region",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 100,
+       "description": "Region slug",
+       "default": "",
+       "title": "Region"
+      },
+      "description": "Region slug"
+     },
+     {
+      "name": "medal",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 100,
+       "description": "Medal slug",
+       "default": "",
+       "title": "Medal"
+      },
+      "description": "Medal slug"
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "fallen",
+          "veteran"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "name": "year",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 2999,
+         "minimum": 1800
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Year of death",
+       "title": "Year"
+      },
+      "description": "Year of death"
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000000,
+       "minimum": 1,
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "per_page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 50,
+       "title": "Per Page"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PeoplePage"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/people/{person_id}": {
+   "get": {
+    "tags": [
+     "Published records"
+    ],
+    "summary": "One person",
+    "operationId": "get_person_api_v1_people__person_id__get",
+    "parameters": [
+     {
+      "name": "person_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "maximum": 9223372036854775807,
+       "minimum": 1,
+       "title": "Person Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Person"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No published record with this id",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/categories": {
+   "get": {
+    "tags": [
+     "Published records"
+    ],
+    "summary": "Categories",
+    "operationId": "categories_api_v1_categories_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Category"
+         },
+         "type": "array",
+         "title": "Response Categories Api V1 Categories Get"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/regions": {
+   "get": {
+    "tags": [
+     "Published records"
+    ],
+    "summary": "Regions",
+    "operationId": "regions_api_v1_regions_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Count"
+         },
+         "type": "array",
+         "title": "Response Regions Api V1 Regions Get"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/medals": {
+   "get": {
+    "tags": [
+     "Published records"
+    ],
+    "summary": "Medals and orders",
+    "operationId": "medals_api_v1_medals_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Count"
+         },
+         "type": "array",
+         "title": "Response Medals Api V1 Medals Get"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/statistics": {
+   "get": {
+    "tags": [
+     "Published records"
+    ],
+    "summary": "Totals by category, region and year",
+    "operationId": "statistics_api_v1_statistics_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Statistics"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many requests",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Category": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "name": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "people": {
+      "type": "integer",
+      "title": "People"
+     },
+     "description": {
+      "$ref": "#/components/schemas/Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "name",
+     "people",
+     "description"
+    ],
+    "title": "Category"
+   },
+   "Count": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "name": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "people": {
+      "type": "integer",
+      "title": "People"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "name",
+     "people"
+    ],
+    "title": "Count"
+   },
+   "Document": {
+    "properties": {
+     "title": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "rights_note": {
+      "type": "string",
+      "title": "Rights Note"
+     },
+     "url": {
+      "type": "string",
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "rights_note",
+     "url"
+    ],
+    "title": "Document"
+   },
+   "Error": {
+    "properties": {
+     "detail": {
+      "type": "string",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "required": [
+     "detail"
+    ],
+    "title": "Error"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Memorial": {
+    "properties": {
+     "name": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "description": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "latitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latitude"
+     },
+     "longitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Longitude"
+     },
+     "source_url": {
+      "type": "string",
+      "title": "Source Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "description",
+     "latitude",
+     "longitude",
+     "source_url"
+    ],
+    "title": "Memorial"
+   },
+   "PeoplePage": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "page": {
+      "type": "integer",
+      "title": "Page"
+     },
+     "per_page": {
+      "type": "integer",
+      "title": "Per Page"
+     },
+     "pages": {
+      "type": "integer",
+      "title": "Pages"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/PersonSummary"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "page",
+     "per_page",
+     "pages",
+     "items"
+    ],
+    "title": "PeoplePage"
+   },
+   "Person": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "rank": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "unit": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "birth": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Birth"
+     },
+     "death": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Death"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "fallen",
+       "veteran"
+      ],
+      "title": "Status"
+     },
+     "category": {
+      "$ref": "#/components/schemas/Reference"
+     },
+     "region": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Reference"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "photo": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Photo"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only a photograph under a free licence"
+     },
+     "url": {
+      "type": "string",
+      "title": "Url"
+     },
+     "cause": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "biography": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "flowers": {
+      "type": "integer",
+      "title": "Flowers"
+     },
+     "medals": {
+      "items": {
+       "$ref": "#/components/schemas/Reference"
+      },
+      "type": "array",
+      "title": "Medals"
+     },
+     "memorials": {
+      "items": {
+       "$ref": "#/components/schemas/Memorial"
+      },
+      "type": "array",
+      "title": "Memorials"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/Source"
+      },
+      "type": "array",
+      "title": "Sources"
+     },
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/Document"
+      },
+      "type": "array",
+      "title": "Documents"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "rank",
+     "unit",
+     "birth",
+     "death",
+     "status",
+     "category",
+     "region",
+     "photo",
+     "url",
+     "cause",
+     "biography",
+     "flowers",
+     "medals",
+     "memorials",
+     "sources",
+     "documents"
+    ],
+    "title": "Person"
+   },
+   "PersonSummary": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "name": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "rank": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "unit": {
+      "$ref": "#/components/schemas/Text"
+     },
+     "birth": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Birth"
+     },
+     "death": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Death"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "fallen",
+       "veteran"
+      ],
+      "title": "Status"
+     },
+     "category": {
+      "$ref": "#/components/schemas/Reference"
+     },
+     "region": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Reference"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "photo": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Photo"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Only a photograph under a free licence"
+     },
+     "url": {
+      "type": "string",
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "rank",
+     "unit",
+     "birth",
+     "death",
+     "status",
+     "category",
+     "region",
+     "photo",
+     "url"
+    ],
+    "title": "PersonSummary"
+   },
+   "Photo": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "title": "Url"
+     },
+     "license": {
+      "type": "string",
+      "title": "License"
+     },
+     "credit": {
+      "type": "string",
+      "title": "Credit"
+     },
+     "source_url": {
+      "type": "string",
+      "title": "Source Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "url",
+     "license",
+     "credit",
+     "source_url"
+    ],
+    "title": "Photo"
+   },
+   "Reference": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "title": "Slug"
+     },
+     "name": {
+      "$ref": "#/components/schemas/Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "slug",
+     "name"
+    ],
+    "title": "Reference"
+   },
+   "Source": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "url": {
+      "type": "string",
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "url"
+    ],
+    "title": "Source"
+   },
+   "Statistics": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "fallen": {
+      "type": "integer",
+      "title": "Fallen"
+     },
+     "veterans": {
+      "type": "integer",
+      "title": "Veterans"
+     },
+     "by_category": {
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      },
+      "type": "array",
+      "title": "By Category"
+     },
+     "by_region": {
+      "items": {
+       "$ref": "#/components/schemas/Count"
+      },
+      "type": "array",
+      "title": "By Region"
+     },
+     "without_region": {
+      "type": "integer",
+      "title": "Without Region"
+     },
+     "by_death_year": {
+      "items": {
+       "$ref": "#/components/schemas/Year"
+      },
+      "type": "array",
+      "title": "By Death Year"
+     },
+     "without_death_year": {
+      "type": "integer",
+      "title": "Without Death Year"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "fallen",
+     "veterans",
+     "by_category",
+     "by_region",
+     "without_region",
+     "by_death_year",
+     "without_death_year"
+    ],
+    "title": "Statistics"
+   },
+   "Text": {
+    "properties": {
+     "ru": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ru"
+     },
+     "en": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "En"
+     },
+     "uz_latn": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uz Latn"
+     },
+     "uz_cyrl": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uz Cyrl"
+     },
+     "uz_new": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Uz New"
+     }
+    },
+    "type": "object",
+    "title": "Text"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "Year": {
+    "properties": {
+     "year": {
+      "type": "string",
+      "title": "Year"
+     },
+     "people": {
+      "type": "integer",
+      "title": "People"
+     }
+    },
+    "type": "object",
+    "required": [
+     "year",
+     "people"
+    ],
+    "title": "Year"
+   }
+  }
+ }
+}

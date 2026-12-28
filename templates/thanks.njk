@@ -1,0 +1,26 @@
+{% extends "base.njk" %}
+{% import "ui.njk" as ui %}
+{% block title %}{{ t("thanks.title") }}{% endblock %}
+{% block tone %}paper{% endblock %}
+{% block main %}
+<h1>{{ t("thanks.title") }}</h1>
+<div class="two">
+<section>
+{% if flash == "message" %}<div class="notice" role="status" id="messages">{{ t("messages.sent") }}</div>{% endif %}
+<form method="post" class="form">
+  <h2>{{ t("thanks.write") }}</h2>
+  {{ ui.problems(errors, t) }}
+  <p class="muted">{{ t("messages.hint") }}</p>
+  {{ ui.textarea("text", t("messages.text"), t, values, errors, required=true, max=3000) }}
+  {{ ui.input("author", t("messages.author"), t, values, errors, required=true, autocomplete="name", max=100) }}
+  {{ ui.consent(t("messages.consent"), t, errors) }}
+  <button class="button button--red">{{ t("messages.send") }}</button>
+</form>
+</section>
+<section><h2>{{ t("thanks.published") }}</h2>
+{% for m in messages %}{{ ui.message(m, t) }}{% else %}<p class="muted">{{ t("thanks.none") }}</p>{% endfor %}
+{{ ui.pager(t, page_number, pages, "") }}
+<p><a href="/{{ t.slug }}#flowers">{{ t("flower.lay") }}</a></p>
+</section>
+</div>
+{% endblock %}

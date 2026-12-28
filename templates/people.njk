@@ -1,0 +1,56 @@
+{% extends "base.njk" %}
+{% import "ui.njk" as ui %}
+{% block title %}{{ t.content(category["name"]) if category else t("nav.people") }}{% endblock %}
+{% block main %}
+{% set heading = t.content(category["name"]) if category else t("nav.people") %}
+<header class="chapter">
+  <h1>{{ heading }}</h1>
+  {% if category and t.content(category["description"]) %}<p class="lead">{{ ui.say(t.content(category["description"]), t) }}</p>{% endif %}
+  <img class="chapter__stem" src="/static/img/carnation-{{ (category["id"] if category else 1) % 7 + 1 }}.webp?v={{ asset_version }}" alt="">
+</header>
+<form class="filters" data-short>
+  <div class="search"><input type="search" name="q" value="{{ filters.q }}" aria-label="{{ t("search.label") }}" placeholder="{{ t("search.placeholder") }}" maxlength="100" autocomplete="off"><button>{{ t("search.submit") }}</button></div>
+  {% for name, value in shape %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <details{% if narrowed %} open{% endif %}><summary class="link">{{ t("filter.more") }}</summary>
+  <div class="filters__more">
+  {% for name, rows in [["category", categories], ["region", regions], ["medal", medals]] %}
+  <div class="field"><label for="{{ name }}">{{ t("filter." ~ name) }}</label><select id="{{ name }}" name="{{ name }}"><option value="">{{ t("filter.any") }}</option>
+  {% for r in rows %}<option value="{{ r["slug"] }}"{% if filters[name] == r["slug"] %} selected{% endif %}>{{ t.content(r["name"]) }}</option>{% endfor %}</select></div>
+  {% endfor %}
+  <div class="field"><label for="rank">{{ t("person.rank") }}</label><input id="rank" name="rank" value="{{ filters.rank }}" list="ranks" maxlength="100" autocomplete="off"><datalist id="ranks">{% for r in ranks %}<option value="{{ r }}"></option>{% endfor %}</datalist></div>
+  {% for name in ["year", "birth"] %}
+  <div class="field"><label for="{{ name }}">{{ t("filter." ~ name) }}</label><input id="{{ name }}" name="{{ name }}" value="{{ filters[name] }}" pattern="\s*[0-9]{4}(\s*[\-–—]\s*[0-9]{4})?\s*" placeholder="1941–1945" title="{{ t("filter.years") }}" maxlength="13" autocomplete="off"></div>
+  {% endfor %}
+  <div class="field"><label for="status">{{ t("filter.status") }}</label><select id="status" name="status"><option value="">{{ t("filter.any") }}</option>
+  <option value="fallen"{% if filters.status == "fallen" %} selected{% endif %}>{{ t("status.fallen") }}</option><option value="veteran"{% if filters.status == "veteran" %} selected{% endif %}>{{ t("status.veterans") }}</option></select></div>
+  <div class="field filters__go"><button class="button button--main">{{ t("search.submit") }}</button></div>
+  </div></details>
+</form>
+{% if people|length %}
+{% set table = shape.view == "table" %}
+<div class="listing">
+  <p class="found">{{ t("people.found", n=total) }}{% if has_filters %} <a href="/{{ t.slug }}/people{{ "?" ~ shape_query if shape_query }}">{{ t("filter.reset") }}</a>{% endif %}</p>
+  <nav aria-label="{{ t("sort.label") }}"><span>{{ t("sort.label") }}</span>{% for key in ["surname", "first", "patronymic"] %}<a href="{{ address(sort=key if key != "surname") }}"{% if key == sort %} aria-current="true"{% endif %}>{{ t("sort." ~ key) }}</a>{% endfor %}</nav>
+  <nav aria-label="{{ t("view.label") }}"><span>{{ t("view.label") }}</span><a href="{{ address(view="", p=page_number if page_number > 1) }}"{% if not table %} aria-current="true"{% endif %}>{{ t("view.list") }}</a><a href="{{ address(view="table", p=page_number if page_number > 1) }}"{% if table %} aria-current="true"{% endif %}>{{ t("view.table") }}</a></nav>
+</div>
+{% if table %}
+<div class="table" tabindex="0" role="region" aria-label="{{ heading }}"><table>
+<thead><tr>
+{% for key in ["surname", "first", "patronymic"] %}<th scope="col"{% if key == sort %} aria-sort="ascending"{% endif %}><a href="{{ address(sort=key if key != "surname") }}">{{ t("name." ~ key) }}</a></th>{% endfor %}
+<th scope="col">{{ t("person.birth") }}</th><th scope="col">{{ t("person.death") }}</th><th scope="col">{{ t("filter.category") }}</th><th scope="col">{{ t("filter.region") }}</th><th scope="col">{{ t("person.rank") }}</th><th scope="col">{{ t("person.medals") }}</th>
+</tr></thead>
+<tbody>
+{% for p in people %}
+{% set parts = p["name"]|fromjson|name_parts(t.lang) %}
+<tr><th scope="row"><a href="/{{ t.slug }}/person/{{ p["id"] }}" aria-label="{{ t.name(p["name"]) }}">{{ parts.surname }}</a></th><td>{{ parts.given }}</td><td>{{ parts.patronymic }}</td><td>{{ p["birth"]|dotted }}</td><td>{{ p["death"]|dotted }}</td><td>{{ ui.say(t.content(p["category_name"]), t) }}{% if p["status"] == "veteran" %}, {{ t("status.veteran")|lower }}{% endif %}</td><td>{{ ui.say(t.content(p["region_name"]), t) if p["region_name"] }}</td><td>{{ ui.say(t.content(p["rank"]), t) }}</td><td>{% for m in medals_of[p["id"]] %}{{ ui.say(t.content(m), t) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}
+<ul class="rows">{% for p in people %}{{ ui.person_row(p, t, category=not category, sort=sort) }}{% endfor %}</ul>
+{% endif %}
+{{ ui.pager(t, page_number, pages, base_query) }}
+{% else %}
+<div class="empty"><p class="big">{{ t("people.none") if narrowed or filters.q else t("people.empty") }}</p>
+{% if narrowed or filters.q %}<p>{{ t("people.none_hint") }} <a href="/{{ t.slug }}/people">{{ t("filter.reset") }}</a></p>{% endif %}</div>
+{% endif %}
+{% endblock %}

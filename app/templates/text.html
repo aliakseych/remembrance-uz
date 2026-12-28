@@ -1,9 +1,0 @@
-{% extends "base.html" %}
-{% block title %}{{ t(key ~ ".title") }}{% endblock %}
-{% block tone %}paper{% endblock %}
-{% block main %}
-<div class="narrow prose"><h1>{{ t(key ~ ".title") }}</h1>
-{% for p in t.paragraphs(key ~ ".text") %}<p>{{ p }}</p>{% endfor %}
-{% if key == "privacy" and (t("operator.name") or t("operator.contact")) %}<p>{{ t("operator.label") }}: {{ [t("operator.name"), t("operator.contact")]|select|join(", ") }}</p>{% endif %}
-</div>
-{% endblock %}

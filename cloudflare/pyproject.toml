@@ -1,9 +1,0 @@
-[project]
-name = "remembrance-worker"
-version = "1.0.0"
-requires-python = ">=3.13"
-# Versions come from the packages Cloudflare's Python runtime offers.
-dependencies = ["fastapi", "jinja2", "pillow", "python-multipart", "itsdangerous"]
-
-[dependency-groups]
-dev = ["workers-py"]

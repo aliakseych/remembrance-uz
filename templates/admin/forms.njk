@@ -1,0 +1,52 @@
+{% macro csrf(token) %}<input type="hidden" name="csrf" value="{{ token }}">{% endmacro %}
+
+{# Required for buttons that publish; the others carry formnovalidate. #}
+{% macro confirm() %}<label class="check confirm"><input type="checkbox" name="confirmed" value="1" required><span>{{ CONFIRMATION }}</span></label>{% endmacro %}
+
+{% macro errors(items) %}
+{% if items|length %}<div class="notice notice--error" role="alert"><ul class="errors">{% for e in items %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% endmacro %}
+
+{# One input per language; `stored` is the JSON kept in the database. #}
+{% macro localized(name, label, stored, long=false, hint="") %}
+{% set values = (stored or "{}")|fromjson %}
+<div class="set"><p>{{ label }}</p>{% if hint %}<p class="help">{{ hint }}</p>{% endif %}<div class="cols{{ " cols--long" if long }}">
+{% for lang in LANGS %}<div class="field"><label><span class="lang">{{ LABELS[lang] }}</span>
+{% if long %}<textarea name="{{ name }}.{{ lang }}" rows="5" lang="{{ HTML_LANG[lang] }}">{{ values[lang] }}</textarea>
+{% else %}<input name="{{ name }}.{{ lang }}" value="{{ values[lang] }}" lang="{{ HTML_LANG[lang] }}"{% if name == "name" and values|length %} placeholder="{{ values|name_in(lang) }}"{% endif %}>{% endif %}</label></div>{% endfor %}
+</div></div>
+{% endmacro %}
+
+{% macro input(name, label, value, hint="", type="text") %}
+<div class="field"><label for="f-{{ name }}">{{ label }}</label><input type="{{ type }}" id="f-{{ name }}" name="{{ name }}" value="{{ value }}">{% if hint %}<p class="help">{{ hint }}</p>{% endif %}</div>
+{% endmacro %}
+
+{% macro select(name, label, options, value, empty=none, hint="") %}
+<div class="field"><label for="f-{{ name }}">{{ label }}</label><select id="f-{{ name }}" name="{{ name }}">
+{% if empty != null %}<option value="">{{ empty }}</option>{% endif %}
+{% for v, text in options %}<option value="{{ v }}"{% if (v or "")|string == (value or "")|string %} selected{% endif %}>{{ text }}</option>{% endfor %}
+</select>{% if hint %}<p class="help">{{ hint }}</p>{% endif %}</div>
+{% endmacro %}
+
+{% macro area(name, label, value, hint="", rows=4) %}
+<div class="field"><label for="f-{{ name }}">{{ label }}</label><textarea id="f-{{ name }}" name="{{ name }}" rows="{{ rows }}">{{ value or "" }}</textarea>{% if hint %}<p class="help">{{ hint }}</p>{% endif %}</div>
+{% endmacro %}
+
+{% macro row_select(name, label, rows, value, empty) %}
+<div class="field"><label for="f-{{ name }}">{{ label }}</label><select id="f-{{ name }}" name="{{ name }}"><option value="">{{ empty }}</option>
+{% for r in rows %}<option value="{{ r["id"] }}"{% if r["id"] == value %} selected{% endif %}>{{ r["name"]|ru_name }}</option>{% endfor %}</select></div>
+{% endmacro %}
+
+{% macro checks(name, label, rows, chosen) %}
+<p class="group">{{ label }}</p>
+{% if rows|length %}<div class="checks">{% for r in rows %}<label class="check"><input type="checkbox" name="{{ name }}" value="{{ r["id"] }}"{% if r["id"] in chosen %} checked{% endif %}><span>{{ r["name"]|ru_name }}</span></label>{% endfor %}</div>
+{% else %}<p class="help">Справочник пока пуст.</p>{% endif %}
+{% endmacro %}
+
+{% macro tabs(base, options, current) %}
+<p class="actions">{% for value, label in options %}<a class="button{% if value == current %} button--main{% endif %}" href="{{ base }}{{ value }}">{{ label }}</a>{% endfor %}</p>
+{% endmacro %}
+
+{% macro pager(page, pages, base) %}
+{% if pages > 1 %}<nav class="pager" aria-label="Страницы">{% if page > 1 %}<a class="button" href="?{{ base }}&amp;p={{ page - 1 }}">Назад</a>{% endif %}<span>{{ page }} из {{ pages }}</span>{% if page < pages %}<a class="button" href="?{{ base }}&amp;p={{ page + 1 }}">Дальше</a>{% endif %}</nav>{% endif %}
+{% endmacro %}

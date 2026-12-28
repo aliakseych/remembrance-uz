@@ -1,8 +1,0 @@
-*
-!app
-!seed
-!scripts
-!requirements.txt
-**/__pycache__
-**/.DS_Store
-cloudflare

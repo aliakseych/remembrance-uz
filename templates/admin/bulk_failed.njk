@@ -1,0 +1,5 @@
+{% extends "admin/base.njk" %}
+{% block title %}Не всё готово{% endblock %}
+{% block main %}<h1>Эти записи не изменены</h1><p class="muted">Не изменено: {{ failed|length }}. Обработано: {{ changed }}.</p>
+{% for id, name, problems in failed %}<div class="box"><p><a href="/admin/people/{{ id }}">{{ name }}</a></p><ul class="errors">{% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endfor %}
+<p><a class="button" href="/admin/people?{{ back }}">К списку</a></p>{% endblock %}

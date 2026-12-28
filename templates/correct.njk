@@ -1,0 +1,20 @@
+{% extends "base.njk" %}
+{% import "ui.njk" as ui %}
+{% block title %}{{ t("correct.title") }}{% endblock %}
+{% block tone %}paper{% endblock %}
+{% block main %}
+<div class="narrow">
+<p><a href="/{{ t.slug }}/person/{{ p["id"] }}">{{ t.name(p["name"]) }}</a></p>
+<h1>{{ t("correct.title") }}</h1>
+{% if flash == "suggest" %}<div class="notice" role="status">{{ t("form.sent") }}</div>{% endif %}
+<form method="post">
+  {{ ui.problems(errors, t) }}
+  {{ ui.choose("kind", t("correct.kind"), t, [["correction", t("correct.correction")], ["removal", t("correct.removal")]], values, errors, t("form.choose"), true) }}
+  {{ ui.textarea("text", t("correct.text"), t, values, errors, required=true) }}
+  {{ ui.textarea("sources", t("form.sources"), t, values, errors, hint=t("form.sources_hint"), rows=3, max=2000) }}
+  {% include "submitter.njk" %}
+  {{ ui.consent(t("correct.consent"), t, errors) }}
+  <button class="button button--red">{{ t("form.send") }}</button>
+</form>
+</div>
+{% endblock %}

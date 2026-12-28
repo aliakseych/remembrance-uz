@@ -1,0 +1,3 @@
+{% extends "base.njk" %}
+{% block title %}{{ t("error.404") }}{% endblock %}
+{% block main %}<div class="empty"><h1>{{ t("error.404") }}</h1><p class="muted">{{ t("error.404_hint") }}</p><p><a class="button" href="/{{ t.slug }}/people">{{ t("nav.people") }}</a></p></div>{% endblock %}

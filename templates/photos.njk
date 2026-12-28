@@ -1,0 +1,36 @@
+{% extends "base.njk" %}
+{% import "ui.njk" as ui %}
+{% block title %}{{ t("nav.photos") }}{% endblock %}
+{% block head %}<script src="/static/photos.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% macro choice(slug, label, n) %}<a href="/{{ t.slug }}/photos{{ "?category=" ~ slug if slug }}"{% if slug == category %} aria-current="true"{% endif %}>{{ ui.category_icon(slug) if slug }}<span>{{ label }}</span> <small>{{ n }}</small></a>{% endmacro %}
+{% block page %}
+<div class="page page--faces">
+<header class="wrap faces__head">
+  <h1>{{ t("nav.photos") }}</h1>
+  {% if people|length %}<p>{{ t("photos.lead") }}</p>{% endif %}
+</header>
+{% if categories|length > 1 %}
+<nav class="wrap faces__filter" aria-label="{{ t("filter.category") }}">
+  {{ choice("", t("filter.any"), everyone) }}
+  {% for c in categories %}{{ choice(c["slug"], t.content(c["name"]), c["n"]) }}{% endfor %}
+</nav>
+{% endif %}
+{% if people|length %}
+<div class="faces" data-faces="/{{ t.slug }}/photos" data-category="{{ category }}" role="group" aria-label="{{ t("nav.photos") }}">
+  <ul class="faces__page">
+  {% for p in people %}
+    <li><a class="face {{ ui.frame(p) }}" href="/{{ t.slug }}/person/{{ p["id"] }}" data-id="{{ p["id"] }}"><img src="/photo/medium/{{ p["photo_id"] }}.webp" width="320" height="400" alt="{{ t.name(p["name"]) }}" loading="lazy" decoding="async"></a></li>
+  {% endfor %}
+  </ul>
+</div>
+<div class="faces__zoom" role="group" aria-label="{{ t("photos.size") }}" hidden>
+  <button type="button" data-zoom="1" aria-label="{{ t("photos.smaller") }}" title="{{ t("photos.smaller") }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+  <button type="button" data-zoom="-1" aria-label="{{ t("photos.larger") }}" title="{{ t("photos.larger") }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+</div>
+<div class="wrap faces__pager">{{ ui.pager(t, page_number, pages, base_query) }}</div>
+<dialog class="card paper"><button class="card__close" type="button" aria-label="{{ t("photos.close") }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div class="card__body"></div></dialog>
+{% else %}
+<p class="wrap big">{{ t("photos.none") }}</p>
+{% endif %}
+</div>
+{% endblock %}

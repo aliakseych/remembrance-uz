@@ -1,0 +1,5 @@
+{% extends "admin/base.njk" %}
+{% block title %}Тексты{% endblock %}
+{% block main %}<h1>Тексты сайта</h1>
+<form class="inline"><div class="field"><label for="q">Найти по тексту или ключу</label><input id="q" type="search" name="q" value="{{ q }}"></div><button class="button">Найти</button></form>
+<div class="scroll"><table><tbody>{% for k in keys %}<tr><td><a href="/admin/texts/{{ k }}">{{ k }}</a>{% if k in edited %} <span class="tag">изменено</span>{% endif %}</td><td>{{ defaults.ru[k]|truncate(140) }}</td></tr>{% else %}<tr><td>Ничего не найдено.</td></tr>{% endfor %}</tbody></table></div>{% endblock %}

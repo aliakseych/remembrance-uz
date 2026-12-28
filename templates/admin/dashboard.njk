@@ -1,0 +1,12 @@
+{% extends "admin/base.njk" %}
+{% block title %}Обзор{% endblock %}
+{% block main %}
+<div class="head"><h1>Обзор</h1><a class="button button--main" href="/admin/people/new">Добавить человека</a></div>
+{% if not contact_set %}<div class="notice">Укажите ответственного за данные и контакт для обращений: <a href="/admin/texts/operator.name">имя</a>, <a href="/admin/texts/operator.contact">контакт</a>. Они показываются на странице «Персональные данные».</div>{% endif %}
+<div class="numbers">
+<a href="/admin/suggestions"><b>{{ waiting[0] }}</b>новых заявок</a>
+<a href="/admin/messages"><b>{{ waiting[1] }}</b>сообщений на проверке</a>
+{% for key, label in [["draft", "черновиков"], ["verified", "проверено, не опубликовано"], ["published", "опубликовано"]] %}<a href="/admin/people?verification={{ key }}"><b>{{ counts[key] or 0 }}</b>{{ label }}</a>{% endfor %}
+</div>
+<p class="muted">Официальные требования об удалении нужно исполнять в течение 24 часов. Запись снимается с публикации на странице человека, сообщение скрывается в разделе «Сообщения».</p>
+{% endblock %}

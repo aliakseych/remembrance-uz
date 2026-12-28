@@ -1,0 +1,31 @@
+{% extends "base.njk" %}
+{% block title %}{{ t("stats.title") }}{% endblock %}
+{% macro bars(rows, most, cls="") %}
+<ul class="bars {{ cls }}">{% for href, label, n in rows %}
+<li><span>{% if href and n %}<a href="{{ href }}">{{ label }}</a>{% else %}{{ label }}{% endif %}</span><b>{{ n }}</b><svg aria-hidden="true"><rect width="{{ (100 * n / most)|round(1) }}%" height="100%"/></svg></li>
+{% endfor %}</ul>
+{% endmacro %}
+{% macro named(rows, param, missing) %}
+{% set out = [] %}
+{% for r in rows %}{% set _ = out.push(["/" ~ t.slug ~ "/people?" ~ param ~ "=" ~ r["slug"], t.content(r["name"]).text, r["n"]]) %}{% endfor %}
+{% if missing %}{% set _ = out.push(["", t("stats.unknown"), missing]) %}{% endif %}
+{{ bars(out, total or 1) }}
+{% endmacro %}
+{% block main %}
+<h1>{{ t("stats.title") }}</h1>
+<ul class="totals">
+{% for key, n, query in [["stats.total", total, ""], ["status.fallen", statuses["fallen"] or 0, "?status=fallen"], ["status.veterans", statuses["veteran"] or 0, "?status=veteran"]] %}
+  <li><a href="/{{ t.slug }}/people{{ query }}"><b>{{ n }}</b> <span>{{ t(key) }}</span></a></li>
+{% endfor %}
+</ul>
+<p class="note">{{ t("stats.note") }}</p>
+<div class="split">
+<section><h2>{{ t("stats.category") }}</h2>{{ named(by_category, "category", 0) }}</section>
+<section><h2>{{ t("stats.region") }}</h2>{{ named(by_region, "region", no_region) }}</section>
+</div>
+{% if years|length or no_year %}<section><h2>{{ t("stats.year") }}</h2>
+{% set out = [] %}
+{% for y in years %}{% set _ = out.push(["/" ~ t.slug ~ "/people?year=" ~ y["year"], y["year"], y["n"]]) %}{% endfor %}
+{% if no_year %}{% set _ = out.push(["", t("stats.unknown"), no_year]) %}{% endif %}
+{{ bars(out, total or 1, "bars--years") }}</section>{% endif %}
+{% endblock %}

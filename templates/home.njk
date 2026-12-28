@@ -1,0 +1,88 @@
+{% extends "base.njk" %}
+{% import "ui.njk" as ui %}
+{% block title %}{{ t("home.subtitle") }}{% endblock %}
+{% block page %}
+<section class="hero">
+  {{ ui.photo("ledge", 960, 1920, 1280, "hero__photo", eager=true) }}
+  <div class="wrap hero__in">
+    <h1{% if t.lang in ["ru", "en"] %} lang="uz-Latn"{% endif %}>{{ t("home.title") }}</h1>
+    <div class="hero__foot">
+      <p>{{ t("home.subtitle") }}</p>
+      {{ ui.search_form(t) }}
+    </div>
+  </div>
+</section>
+
+{% if quotes|length %}
+<section class="words paper" data-quotes>
+  <ul class="words__list">
+  {% for q in quotes %}
+    <li class="quote{% if loop.first %} is-on{% endif %}"><figure lang="{{ HTML_LANG[q["lang"]] }}">
+      {% if q["portrait_name"] %}<img src="/{{ t.slug }}/portrait/{{ q["portrait_id"] }}" alt="{{ t.content(q["portrait_name"]) }}" lang="{{ t.html_lang }}"{% if not loop.first %} loading="lazy"{% endif %}>{% endif %}
+      <blockquote cite="{{ q["source_url"] }}"{% if q["text"]|length < 90 %} class="is-short"{% endif %}>{{ q["text"] }}</blockquote>
+      <figcaption>
+        <p class="quote__author">{{ q["author"] }}</p>
+        <p>{% if q["occasion"] %}{{ q["occasion"] }}, {% endif %}<span lang="{{ t.html_lang }}">{{ t.date(q["date"]) }}. <a href="{{ q["source_url"] }}" rel="noopener">{{ t("quote.source") }}</a></span></p>
+        <p class="quote__small" lang="{{ t.html_lang }}">{{ t("quote.note") }}{% if q["portrait_name"] %} <a href="{{ q["portrait_url"] }}" rel="noopener">{{ t("quote.photo", credit=q["credit"]) }}</a>, {% if q["license_url"] %}<a href="{{ q["license_url"] }}" rel="license noopener">{{ q["license"] }}</a>{% else %}{{ q["license"] }}{% endif %}.{% endif %}</p>
+      </figcaption>
+    </figure></li>
+  {% endfor %}
+  </ul>
+  {% if quotes|length > 1 %}<button class="words__next link" type="button" hidden>{{ t("quote.next") }}</button>{% endif %}
+</section>
+{% endif %}
+
+<section class="names" aria-labelledby="names">
+  <h2 id="names" class="hidden">{{ t("nav.people") }}</h2>
+  {% if names|length %}
+  <div class="names__wall" data-wall>
+    <ul class="wall">{% for p in names %}<li><a href="/{{ t.slug }}/person/{{ p["id"] }}">{{ t.name(p["name"]) }}{% if p["birth"] and p["death"] %} <small>{{ ui.years(p) }}</small>{% endif %}</a></li>
+{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <div class="wrap names__foot">
+    {% if names|length %}<a class="big" href="/{{ t.slug }}/people">{{ t("home.all") }} <sup>{{ total }}</sup></a>
+    <button class="link" type="button" data-wall-toggle data-pause="{{ t("wall.pause") }}" data-play="{{ t("wall.play") }}" hidden>{{ t("wall.pause") }}</button>
+    {% else %}<p>{{ t("people.empty") }}</p>{% endif %}
+  </div>
+</section>
+
+<section class="contents">
+  <ul class="contents__list">
+  {% for c in categories %}
+    <li><a href="/{{ t.slug }}/people?category={{ c["slug"] }}"><span>{{ ui.say(t.content(c["name"]), t) }}</span>{% if c["n"] %} <b>{{ c["n"] }}</b>{% endif %}</a></li>
+  {% endfor %}
+  </ul>
+  {{ ui.photo("tribute", 800, 1600, 1067, "contents__photo") }}
+</section>
+
+<section class="laying" id="flowers">
+  <div class="wrap">
+    <h2>{{ t("thanks.title") }}</h2>
+    {{ ui.flower_form(t, "/" ~ t.slug ~ "/flower", flowers, flash) }}
+  </div>
+  {{ ui.pile(flowers, flash == "flower") }}
+</section>
+
+<section class="paper day">
+  <div class="wrap day__in">
+    <a class="day__date" href="/{{ t.slug }}/calendar"><b>{{ now.day }}</b> <span>{{ t("months.of").split("|")[now.month - 1] }}</span></a>
+    {% if dates|length %}<div><h2>{{ t("home.near") }}</h2>
+    <ul class="rows">{% for p in dates %}{{ ui.person_row(p, t, t.day(p["dd"][0], p["dd"][1])) }}{% endfor %}</ul></div>{% endif %}
+  </div>
+  {% if thanks|length or stories|length %}
+  <div class="wrap voices">
+    {% for m in stories %}{{ ui.message(m, t, t.name(m["name"])) }}{% endfor %}
+    {% for m in thanks %}{{ ui.message(m, t) }}{% endfor %}
+    <p class="voices__more">{% if stories|length %}<a href="/{{ t.slug }}/stories">{{ t("nav.stories") }}</a>{% endif %} <a href="/{{ t.slug }}/thanks">{{ t("thanks.write") }}</a></p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="land">
+  <div class="wrap">
+    <h2><a href="/{{ t.slug }}/map">{{ t("home.map") }}</a></h2>
+    {{ ui.region_map(shapes, points, t, width, height, "/" ~ t.slug ~ "/map") }}
+  </div>
+</section>
+{% endblock %}
